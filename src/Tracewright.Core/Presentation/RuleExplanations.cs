@@ -15,7 +15,7 @@ public static class RuleExplanations
             [
                 "Unplug or power off recently added network devices one at a time and run Tracewright again.",
                 "If you manage the switch or router: enable IGMP snooping / multicast filtering, and check for network loops.",
-                "A future version will name the device sending the flood (kernel trace, milestone M2).",
+                "Run a Standard diagnosis: it records a packet trace and names the device sending the flood.",
             ]),
         ["CPU-001"] = new(
             "A driver is keeping a CPU core busy with interrupts",
@@ -24,7 +24,7 @@ public static class RuleExplanations
             [
                 "Update network, storage, audio and chipset drivers from the PC or device maker.",
                 "If this showed up together with a network flood, fix the flood first. It is usually the cause.",
-                "A future version will name the exact driver (kernel trace, milestone M2).",
+                "Run a Standard diagnosis: it records a kernel trace and names the driver.",
             ]),
         ["NET-005"] = new(
             "Packets are being lost on the way",
@@ -45,6 +45,50 @@ public static class RuleExplanations
                 "Open the AI workloads page to see each app's CPU, memory and GPU/NPU use, and why it counts as AI.",
             ]),
     };
+
+    /// <summary>Finding-specific wording: when the trace named the sender or the driver, say so in plain words.</summary>
+    public static Explanation For(Model.Finding f)
+    {
+        var x = For(f.RuleId);
+        if (f.RuleId == "NET-001" && System.Text.RegularExpressions.Regex.Match(f.Title, @" from (?<src>\S+) \((?<p>[^)]+)\)$") is { Success: true } m)
+        {
+            var src = m.Groups["src"].Value;
+            return x with
+            {
+                Headline = $"{src} is flooding your network with {m.Groups["p"].Value} traffic",
+                WhatToDo =
+                [
+                    $"Find {src} in your router's list of connected devices (or run 'arp -a' here to get its MAC address).",
+                    "Restart, update or unplug that device, then run Tracewright again.",
+                    "If you manage the switch or router: enable IGMP snooping / multicast filtering, and check for network loops.",
+                ],
+            };
+        }
+        if (f.RuleId == "CPU-001")
+        {
+            if (System.Text.RegularExpressions.Regex.Match(f.Title, @" by (?<m>\S+)$") is { Success: true } d)
+                return x with
+                {
+                    Headline = $"{d.Groups["m"].Value} is keeping a CPU core busy with interrupts",
+                    WhatToDo =
+                    [
+                        $"Update {d.Groups["m"].Value} (see Drivers & filters for who made it), or roll back if the problem started after an update.",
+                        "If this showed up together with a network flood, fix the flood first. It is usually the cause.",
+                    ],
+                };
+            if (f.Title.Contains("Windows network/driver dispatch", StringComparison.Ordinal))
+                return x with
+                {
+                    WhatToDo =
+                    [
+                        "If this showed up together with a network flood, fix the flood first. It is usually the cause.",
+                        "Update network, storage and chipset drivers from the PC or device maker.",
+                        "The time was spent inside Windows' own driver dispatch; naming the driver underneath needs stack traces (coming next).",
+                    ],
+                };
+        }
+        return x;
+    }
 
     public static Explanation For(string ruleId) => Map.TryGetValue(ruleId, out var e) ? e :
         new($"Rule {ruleId} reported a problem", "See the evidence below.", ["Share the report with your IT contact."]);

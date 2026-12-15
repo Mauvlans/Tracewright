@@ -383,7 +383,7 @@ public partial class MainWindow : Window
         HistoryGrid.ItemsSource = runs.Select(r => new HistoryRow(r, r.When,
             playbooks.FirstOrDefault(p => p.Id == r.Report.Symptom)?.Title ?? r.Report.Symptom,
             Verdict.From(r.Report.ExitCode).Title,
-            r.Report.Findings.Count == 0 ? "–" : string.Join("; ", r.Report.Findings.Select(f => RuleExplanations.For(f.RuleId).Headline)))).ToArray();
+            r.Report.Findings.Count == 0 ? "–" : string.Join("; ", r.Report.Findings.Select(f => RuleExplanations.For(f).Headline)))).ToArray();
         HistoryMeta.Text = runs.Count == 0 ? "No investigations yet." : $"{runs.Count} past investigation(s) on this PC. Double-click one to open its findings.";
     }
 
@@ -434,7 +434,7 @@ public sealed record HistoryRow(PastRun Run, DateTime When, string Symptom, stri
 
 public sealed class FindingVm(Finding f, Brush tone)
 {
-    private readonly Explanation x = RuleExplanations.For(f.RuleId);
+    private readonly Explanation x = RuleExplanations.For(f);
     public Brush ToneBrush { get; } = tone;
     public string KindLabel { get; } = f.Kind switch { FindingKind.Cause => "ROOT CAUSE", FindingKind.Contributing => "CONTRIBUTING", _ => "RULED OUT" };
     public string ConfidenceLabel { get; } = $"Confidence {f.Confidence} of 5 · rule {f.RuleId}";
