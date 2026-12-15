@@ -1,6 +1,7 @@
 net001:
   nonUnicastPps: 1000
   ratioToUnicast: 0.5
+  topSourceSharePercent: 50   # with a packet trace, name the sender in the title at or above this share
 cpu001:
   dpcPercent: 10
 net005:

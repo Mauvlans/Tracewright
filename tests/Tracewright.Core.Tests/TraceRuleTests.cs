@@ -1,0 +1,78 @@
+using System.Text.Json;
+using Tracewright.Core.Model;
+using Tracewright.Core.Rules;
+using Tracewright.Core.Trace;
+
+namespace Tracewright.Core.Tests;
+
+public class TraceRuleTests
+{
+    private static Evidence Fixture(string name) =>
+        JsonSerializer.Deserialize<Evidence>(File.ReadAllText(TestFiles.Fixture(name)), TracewrightJson.Options)!;
+    private static RuleThresholds T => RuleThresholds.Load(TestFiles.Content("rules.yaml"));
+
+    private static PacketDigest Packets(double share, double nonUnicastPps = 5000) => new(60, 300_000, 300_000, nonUnicastPps, 0,
+        [new PacketSource("192.168.1.61", "02:00:00:00:00:3d", "SSDP", nonUnicastPps * share / 100, share, 1, new Dictionary<string, long> { ["SSDP"] = 1 }),
+         new PacketSource("192.168.1.7", "02:00:00:00:00:07", "mDNS", 10, 100 - share, 1, new Dictionary<string, long> { ["mDNS"] = 1 })]);
+
+    private static DpcIsrDigest Drivers(params DriverTime[] d) => new(60, 4, d.Length == 0 ? 0 : d.Max(x => x.WorstCpuPercent), d, []);
+    private static DriverTime D(string m, double worst, int cpu = 0) => new(m, worst * 600, 0, 1000, cpu, worst, worst / 4, 900);
+
+    [Fact]
+    public void Net001_WithTrace_NamesDominantSource_AndCitesShares()
+    {
+        var e = Fixture("nov-storm") with { Trace = new TraceDigest(60, null, Packets(92), []) };
+        var f = new Net001NonUnicastStorm().Evaluate(e, T)!;
+        Assert.EndsWith("from 192.168.1.61 (SSDP)", f.Title);
+        Assert.Contains(f.Evidence, i => i.Metric.StartsWith("Non-unicast share from 192.168.1.61 (SSDP") && i.Value == 92 && i.Source == "Trace: pktmon");
+    }
+
+    [Fact]
+    public void Net001_NoDominantSource_DoesNotNameOne()
+    {
+        var e = Fixture("nov-storm") with { Trace = new TraceDigest(60, null, Packets(40), []) };
+        Assert.DoesNotContain(" from ", new Net001NonUnicastStorm().Evaluate(e, T)!.Title);
+    }
+
+    [Fact]
+    public void Net001_TraceButNoStorm_StaysSilent_AndNoTraceKeepsOldBehaviour()
+    {
+        var healthy = Fixture("healthy-desktop");
+        Assert.Null(new Net001NonUnicastStorm().Evaluate(healthy with { Trace = new TraceDigest(60, null, Packets(92, 20), []) }, T));
+        Assert.Equal(new Net001NonUnicastStorm().Evaluate(Fixture("nov-storm"), T)!.Title,
+            new Net001NonUnicastStorm().Evaluate(Fixture("nov-storm") with { Trace = new TraceDigest(60, null, null, []) }, T)!.Title);
+    }
+
+    [Fact]
+    public void Net001_TraceOnly_StormFiresFromPackets()
+    {
+        var e = Fixture("healthy-desktop") with { Counters = [], Trace = new TraceDigest(60, null, Packets(92), []) };
+        Assert.Equal("Non-unicast storm from 192.168.1.61 (SSDP)", new Net001NonUnicastStorm().Evaluate(e, T)!.Title);
+    }
+
+    [Fact]
+    public void Cpu001_WithTrace_NamesHogDriver()
+    {
+        var e = Fixture("healthy-desktop") with { Trace = new TraceDigest(60, Drivers(D("vpnflt.sys", 24, 3), D("ndis.sys", 4)), null, []) };
+        var f = new Cpu001DpcHog().Evaluate(e, T)!;
+        Assert.Equal("DPC/ISR hogging on CPU 3 by vpnflt.sys", f.Title);
+        Assert.Contains(f.Evidence, i => i.Metric.StartsWith("DPC+ISR time of vpnflt.sys on CPU 3") && i.Value == 24);
+    }
+
+    [Fact]
+    public void Cpu001_DriversBelowThreshold_NoFinding_UnknownNeverNamed()
+    {
+        var e = Fixture("healthy-desktop") with { Trace = new TraceDigest(60, Drivers(D("unknown", 40), D("ndis.sys", 4)), null, []) };
+        Assert.Null(new Cpu001DpcHog().Evaluate(e, T));
+    }
+
+    [Fact]
+    public void Evidence_WithTrace_RoundTripsJson()
+    {
+        var e = Fixture("nov-storm") with { Trace = new TraceDigest(60, Drivers(D("ndis.sys", 4)), Packets(92), ["note"]) };
+        var back = JsonSerializer.Deserialize<Evidence>(JsonSerializer.Serialize(e, TracewrightJson.Options), TracewrightJson.Options)!;
+        Assert.Equal("192.168.1.61", back.Trace!.Packets!.Sources[0].Source);
+        Assert.Equal("ndis.sys", back.Trace.DpcIsr!.Drivers[0].Module);
+        Assert.Equal(92, back.Trace.Packets.Sources[0].SharePercent);
+    }
+}
