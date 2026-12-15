@@ -31,6 +31,7 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
             else
             {
                 var profile = Path.Combine(contentDir, "wprp", "tracewright.wprp");
+                WriteLock();
                 await Run("wpr.exe", $"-start \"{profile}!Tracewright\" -filemode", ct);
                 wprOn = true;
             }
@@ -81,18 +82,49 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
             if (pktOn && !pktStopped) try { await Run("pktmon.exe", "stop", CancellationToken.None); } catch { }
             if (wprOn && !wprStopped) try { await Run("wpr.exe", "-cancel", CancellationToken.None); } catch { }
             try { Directory.Delete(dir, recursive: true); } catch { }
+            try { File.Delete(LockPath); } catch { }
         }
     }
 
-    /// <summary>Stops sessions a crashed Tracewright left behind. Only touches pktmon if it is capturing to our temp folders.</summary>
-    public static async Task CleanupOrphansAsync(CancellationToken ct)
+    // A hard-killed Tracewright can't run finally; the lock records that WPR/pktmon sessions are ours to stop next time.
+    private static string LockPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Tracewright", "trace.lock");
+
+    private static void WriteLock()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(LockPath)!);
+        File.WriteAllText(LockPath, $"{Environment.ProcessId} {System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime():O}");
+    }
+
+    /// <summary>Stops sessions a killed Tracewright left behind: only when our lock file names a process that is gone
+    /// (or was restarted with the same PID), so another tool's WPR/pktmon session is never touched.</summary>
+    public static async Task<bool> CleanupOrphansAsync(CancellationToken ct)
     {
         try
         {
+            if (!File.Exists(LockPath)) return false;
+            var parts = (await File.ReadAllTextAsync(LockPath, ct)).Split(' ');
+            var alive = int.TryParse(parts[0], out var pid) && IsSameProcess(pid, parts.ElementAtOrDefault(1));
+            if (alive) return false;
+            await Run("wpr.exe", "-cancel", ct, ok: [0, 1, unchecked((int)0xc5583001), unchecked((int)0xc5580012)]);
             var status = await Run("pktmon.exe", "status", ct, ok: [0, 1]);
             if (status.Contains("tracewright-", StringComparison.OrdinalIgnoreCase)) await Run("pktmon.exe", "stop", ct, ok: [0, 1]);
+            foreach (var d in Directory.EnumerateDirectories(Path.GetTempPath(), "tracewright-*"))
+                try { Directory.Delete(d, recursive: true); } catch { }
+            File.Delete(LockPath);
+            return true;
         }
-        catch { }
+        catch (OperationCanceledException) { throw; }
+        catch { return false; }
+    }
+
+    private static bool IsSameProcess(int pid, string? startUtc)
+    {
+        try
+        {
+            using var p = System.Diagnostics.Process.GetProcessById(pid);
+            return startUtc is not null && p.StartTime.ToUniversalTime().ToString("O") == startUtc;
+        }
+        catch { return false; }
     }
 
     private static async Task<string> Run(string exe, string args, CancellationToken ct, int[]? ok = null, int timeoutMs = 60_000)

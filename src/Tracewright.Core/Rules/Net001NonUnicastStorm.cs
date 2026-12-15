@@ -50,7 +50,7 @@ public sealed class Net001NonUnicastStorm : IRule
         if (packets is { Sources.Count: > 0 })
         {
             foreach (var s in packets.Sources.Take(3).Where(s => s.SharePercent >= 1))
-                items.Add(new EvidenceItem($"Non-unicast share from {s.Source} ({s.Protocol}, {s.Pps:0} pkt/s)", s.SharePercent,
+                items.Add(new EvidenceItem($"Non-unicast share from {s.Source} ({s.Protocol}, {s.Pps:0} pkt/s captured)", s.SharePercent,
                     t.Net001.TopSourceSharePercent, "Trace: pktmon"));
             var top = packets.Sources[0];
             if (top.SharePercent >= t.Net001.TopSourceSharePercent) title += $" from {top.Source} ({top.Protocol})";

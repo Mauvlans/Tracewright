@@ -58,7 +58,8 @@ diagnose.SetHandler(async ctx =>
     var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
         new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
         new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir));
-    await WindowsTraceCollector.CleanupOrphansAsync(ctx.GetCancellationToken());
+    if (await WindowsTraceCollector.CleanupOrphansAsync(ctx.GetCancellationToken()))
+        log.WriteLine("Stopped a trace left running by an earlier Tracewright run that was killed.");
     var sep = logAnsi ? "  ·  " : "  |  ";
     log.WriteLine($"Tracewright {typeof(DiagnoseOrchestrator).Assembly.GetName().Version?.ToString(3)}{sep}{Environment.MachineName}{sep}admin {(logAnsi ? "✓" : "ok")}");
     log.WriteLine();
