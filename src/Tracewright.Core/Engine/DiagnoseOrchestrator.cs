@@ -1,0 +1,92 @@
+using System.Diagnostics;
+using Tracewright.Core.Collectors;
+using Tracewright.Core.Model;
+using Tracewright.Core.Playbooks;
+using Tracewright.Core.Report;
+using Tracewright.Core.Rules;
+using Tracewright.Core.Store;
+
+namespace Tracewright.Core.Engine;
+
+public record DiagnoseResult(string RunId, Evidence Evidence, IReadOnlyList<Finding> Findings, int ExitCode, string RunDir,
+    ReportDocument Report);
+
+public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSampler sampler, IUptimeProvider uptime,
+    RuleEngine rules, RunStore store, string contentDir, Tracewright.Core.Ai.IAiCollector? ai = null)
+{
+    public static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(1);
+
+    public async Task<DiagnoseResult> RunAsync(DiagnoseRequest r, IProgress<RunEvent> progress, CancellationToken ct)
+    {
+        // Validate everything that can fail cheaply before touching disk.
+        var playbooks = PlaybookLoader.LoadAll(Path.Combine(contentDir, "playbooks"));
+        var playbook = playbooks.FirstOrDefault(p => p.Id.Equals(r.Symptom, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArgumentException($"Unknown symptom '{r.Symptom}'. Valid: {string.Join(", ", playbooks.Select(p => p.Id))}.");
+        if (!playbook.Durations.TryGetValue(r.Depth, out var duration))
+            throw new ArgumentException($"Depth '{r.Depth}' is not defined for '{playbook.Id}'. Valid: {string.Join(", ", playbook.Durations.Keys)}.");
+        var thresholds = RuleThresholds.Load(Path.Combine(contentDir, "rules.yaml"));
+
+        var runDir = store.Create(DateTimeOffset.Now);
+        var runId = Path.GetFileName(runDir);
+        try
+        {
+            var inventory = await Step(progress, "Inventory", () => inv.CollectAsync(ct),
+                s => $"{s.Drivers.Count(d => d.ThirdParty)} third-party drivers · {s.MiniFilters.Count} minifilters · {s.Lwfs.Count} NDIS filters" +
+                     (s.Unavailable.Count > 0 ? $" · unavailable: {string.Join(", ", s.Unavailable.Keys)}" : ""),
+                s => s.Unavailable.Count > 0);
+
+            var up = uptime.Uptime;
+            var gate = TimeSpan.FromMinutes(thresholds.Gate.Minutes);
+            var preGate = up < gate;
+            progress.Report(new RunEvent(RunEventKind.StepEnd, $"Uptime gate: {up.TotalMinutes:0} min {(preGate ? "<" : "≥")} {gate.TotalMinutes:0} min",
+                new { uptimeMinutes = up.TotalMinutes, preGate }, TimeSpan.Zero, preGate));
+
+            var ticks = new Progress<SampleTick>(t => progress.Report(new RunEvent(RunEventKind.Tick, t.Name, t)));
+            // AI workloads are measured over the same window as the baseline, in parallel.
+            var aiTask = ai?.CollectAsync(duration, ct);
+            var counters = await Step(progress, $"PerfMon baseline · {duration.TotalSeconds:0}s",
+                () => sampler.SampleAsync(playbook.Counters, duration, SampleInterval, ticks, ct),
+                c => $"{c.Count} series", _ => false);
+            Tracewright.Core.Ai.AiSnapshot? aiSnap = null;
+            if (aiTask is not null)
+            {
+                aiSnap = await aiTask;
+                progress.Report(new RunEvent(RunEventKind.StepEnd, aiSnap.Unavailable is { } why
+                    ? $"AI workloads: not measured ({why})"
+                    : $"AI workloads: {aiSnap.Workloads.Count} found · CPU {aiSnap.TotalCpuPercent:0.#}% · RAM {aiSnap.TotalMemoryUsedBytes / (1024.0 * 1024 * 1024):0.0} GB",
+                    aiSnap, TimeSpan.Zero, aiSnap.Unavailable is not null));
+            }
+
+            var gaps = EvidenceGaps.Find(playbook, counters, inventory);
+            var evidence = new Evidence("1", DateTimeOffset.Now, up, preGate, counters, inventory, gaps, aiSnap);
+            var findings = rules.Run(evidence, playbook, thresholds);
+            progress.Report(new RunEvent(RunEventKind.StepEnd, $"Rules: {playbook.Rules.Count} evaluated · {findings.Count} fired",
+                null, TimeSpan.Zero, findings.Count > 0));
+            foreach (var f in findings) progress.Report(new RunEvent(RunEventKind.Finding, f.Title, f));
+
+            var exit = ExitCodes.From(findings, preGate, gaps.Count > 0);
+            var report = ReportDocument.Create(runId, r, playbook, evidence, findings, exit, thresholds.Gate.Minutes);
+            store.Write(runDir, "inventory.json", inventory);
+            store.Write(runDir, "evidence.json", evidence);
+            store.Write(runDir, "findings.json", findings);
+            store.Write(runDir, "report.json", report);
+            return new DiagnoseResult(runId, evidence, findings, exit, runDir, report);
+        }
+        catch
+        {
+            store.Delete(runDir); // no half-written runs on cancel or failure
+            throw;
+        }
+    }
+
+    private static async Task<T> Step<T>(IProgress<RunEvent> progress, string name, Func<Task<T>> work,
+        Func<T, string> summary, Func<T, bool> warn)
+    {
+        progress.Report(new RunEvent(RunEventKind.StepStart, name));
+        var sw = Stopwatch.StartNew();
+        var result = await work();
+        // Data carries the step result (e.g. the inventory snapshot) so live UIs can use it before the run finishes.
+        progress.Report(new RunEvent(RunEventKind.StepEnd, $"{name}: {summary(result)}", result, sw.Elapsed, warn(result)));
+        return result;
+    }
+}

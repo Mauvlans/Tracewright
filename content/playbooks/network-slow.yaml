@@ -1,0 +1,18 @@
+id: network-slow
+title: Network is slow
+summary: Downloads, browsing, Teams calls or remote desktop feel laggy or drop.
+durations:
+  quick: 60s
+  standard: 120s
+counters:
+  - path: '\Network Interface(*)\Packets Received Non-Unicast/sec'
+    perInstance: adapter
+  - path: '\Network Interface(*)\Packets Received Unicast/sec'
+    perInstance: adapter
+  - path: '\Processor Information(*)\% DPC Time'
+    perInstance: cpu
+  - path: '\Processor Information(*)\% Interrupt Time'
+    perInstance: cpu
+  - path: '\TCPv4\Segments Retransmitted/sec'
+    perInstance: none
+rules: [NET-001, CPU-001, NET-005, AI-001]

@@ -1,0 +1,5 @@
+[
+  {"Name":"Ethernet","InterfaceDescription":"Intel(R) Ethernet Connection #2/I219-V","Status":"Up","HardwareInterface":true,"Speed":1000000000},
+  {"Name":"vEthernet (Default Switch)","InterfaceDescription":"Hyper-V Virtual Ethernet Adapter","Status":"Up","HardwareInterface":false,"Speed":10000000000},
+  {"Name":"Wi-Fi","InterfaceDescription":"Intel(R) Wi-Fi 6 AX201 160MHz","Status":"Disconnected","HardwareInterface":true,"Speed":0}
+]

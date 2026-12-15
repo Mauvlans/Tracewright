@@ -1,0 +1,140 @@
+using System.Text.Json;
+using Tracewright.Core.Collectors;
+using Tracewright.Core.Engine;
+using Tracewright.Core.Model;
+using Tracewright.Core.Playbooks;
+using Tracewright.Core.Rules;
+using Tracewright.Core.Store;
+
+namespace Tracewright.Core.Tests;
+
+public class OrchestratorTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "tw-runs-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
+
+    private static Evidence Fixture(string name) =>
+        JsonSerializer.Deserialize<Evidence>(File.ReadAllText(TestFiles.Fixture(name)), TracewrightJson.Options)!;
+
+    private sealed class FakeInventory(InventorySnapshot s) : IInventoryCollector
+    {
+        public Task<InventorySnapshot> CollectAsync(CancellationToken ct) => Task.FromResult(s);
+    }
+
+    private sealed class FakeSampler(IReadOnlyList<CounterSeries> series, bool cancel = false) : ICounterSampler
+    {
+        public TimeSpan? Duration;
+        public async Task<IReadOnlyList<CounterSeries>> SampleAsync(IReadOnlyList<CounterSpec> specs, TimeSpan duration,
+            TimeSpan interval, IProgress<SampleTick>? progress, CancellationToken ct)
+        {
+            Duration = duration;
+            if (cancel) { await Task.Yield(); throw new OperationCanceledException(ct); }
+            return series;
+        }
+    }
+
+    private sealed class FakeUptime(TimeSpan t) : IUptimeProvider { public TimeSpan Uptime => t; }
+
+    private (DiagnoseOrchestrator o, FakeSampler s) Make(string fixture, bool cancel = false)
+    {
+        var e = Fixture(fixture);
+        var sampler = new FakeSampler(e.Counters, cancel);
+        var o = new DiagnoseOrchestrator(new FakeInventory(e.Inventory), sampler, new FakeUptime(e.Uptime),
+            RuleCatalog.CreateEngine(), new RunStore(root), Path.Combine(AppContext.BaseDirectory, "content"));
+        return (o, sampler);
+    }
+
+    private static readonly Progress<RunEvent> NoProgress = new(_ => { });
+
+    [Fact]
+    public async Task Run_NovStormFakes_WritesFourFilesAndExit10()
+    {
+        var (o, s) = Make("nov-storm");
+        var r = await o.RunAsync(new DiagnoseRequest("network-slow", "quick"), NoProgress, default);
+        Assert.Equal(10, r.ExitCode);
+        Assert.Equal(TimeSpan.FromSeconds(60), s.Duration);
+        Assert.Matches(@"^r-\d{8}-\d{6}$", r.RunId);
+        foreach (var f in new[] { "inventory.json", "evidence.json", "findings.json", "report.json" })
+            Assert.True(File.Exists(Path.Combine(r.RunDir, f)), f);
+        using var report = JsonDocument.Parse(File.ReadAllText(Path.Combine(r.RunDir, "report.json")));
+        Assert.Equal(10, report.RootElement.GetProperty("exitCode").GetInt32());
+        Assert.Equal("NET-001", report.RootElement.GetProperty("findings")[0].GetProperty("ruleId").GetString());
+        Assert.Equal(64, report.RootElement.GetProperty("playbookHash").GetString()!.Length);
+    }
+
+    private sealed class FakeAi(Tracewright.Core.Ai.AiSnapshot snap) : Tracewright.Core.Ai.IAiCollector
+    {
+        public TimeSpan? Window;
+        public Task<Tracewright.Core.Ai.AiSnapshot> CollectAsync(TimeSpan window, CancellationToken ct) { Window = window; return Task.FromResult(snap); }
+    }
+
+    [Fact]
+    public async Task Run_WithAiCollector_SameWindow_ReportCarriesAi_Ai001Contributes()
+    {
+        var e = Fixture("healthy-desktop");
+        var heavy = new Tracewright.Core.Ai.AiWorkload("Ollama", Tracewright.Core.Ai.AiKind.ModelServer, [1], ["process name ollama.exe is Ollama"], [], 40, 9L << 30, 90, 6L << 30);
+        var ai = new FakeAi(new Tracewright.Core.Ai.AiSnapshot([heavy], 60, 8, 16L << 30, true, null));
+        var o = new DiagnoseOrchestrator(new FakeInventory(e.Inventory), new FakeSampler(e.Counters), new FakeUptime(e.Uptime),
+            RuleCatalog.CreateEngine(), new RunStore(root), Path.Combine(AppContext.BaseDirectory, "content"), ai);
+        var events = new List<RunEvent>();
+        var r = await o.RunAsync(new DiagnoseRequest("network-slow", "quick"), new SyncProgress(events.Add), default);
+        Assert.Equal(TimeSpan.FromSeconds(60), ai.Window);
+        Assert.Equal("Ollama", Assert.Single(r.Report.Ai!.Workloads).App);
+        Assert.Equal(FindingKind.Contributing, Assert.Single(r.Findings, f => f.RuleId == "AI-001").Kind);
+        Assert.Equal(20, r.ExitCode); // contributing only → inconclusive, never "healthy"
+        Assert.Contains(events, ev => ev.Message.StartsWith("AI workloads: 1 found"));
+    }
+
+    private sealed class SyncProgress(Action<RunEvent> a) : IProgress<RunEvent> { public void Report(RunEvent v) => a(v); }
+
+    [Fact]
+    public async Task Run_Healthy_Exit0()
+    {
+        var r = await Make("healthy-desktop").o.RunAsync(new DiagnoseRequest("network-slow", "quick"), NoProgress, default);
+        Assert.Equal(0, r.ExitCode);
+        Assert.Empty(r.Findings);
+    }
+
+    [Fact]
+    public async Task Run_PreGateHealthy_Exit40()
+    {
+        var e = Fixture("healthy-desktop");
+        var o = new DiagnoseOrchestrator(new FakeInventory(e.Inventory), new FakeSampler(e.Counters),
+            new FakeUptime(TimeSpan.FromMinutes(3)), RuleCatalog.CreateEngine(), new RunStore(root),
+            Path.Combine(AppContext.BaseDirectory, "content"));
+        var r = await o.RunAsync(new DiagnoseRequest("network-slow", "quick"), NoProgress, default);
+        Assert.True(r.Evidence.PreGate);
+        Assert.Equal(40, r.ExitCode);
+    }
+
+    [Fact]
+    public async Task Run_Cancelled_LeavesNoRunDir()
+    {
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            Make("nov-storm", cancel: true).o.RunAsync(new DiagnoseRequest("network-slow", "quick"), NoProgress, default));
+        Assert.False(Directory.Exists(root) && Directory.EnumerateDirectories(root).Any());
+    }
+
+    [Fact]
+    public async Task Run_UnknownSymptom_ThrowsArgument()
+    {
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
+            Make("nov-storm").o.RunAsync(new DiagnoseRequest("printer-on-fire", "quick"), NoProgress, default));
+        Assert.Contains("network-slow", ex.Message);
+    }
+
+    [Fact]
+    public async Task Run_UnknownDepth_ThrowsArgument() =>
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Make("nov-storm").o.RunAsync(new DiagnoseRequest("network-slow", "deep"), NoProgress, default));
+
+    [Theory]
+    [InlineData(new[] { "Cause" }, false, 10)]
+    [InlineData(new[] { "Contributing" }, false, 20)]
+    [InlineData(new string[0], true, 40)]
+    [InlineData(new string[0], false, 0)]
+    [InlineData(new[] { "Cause" }, true, 10)]
+    public void ExitCodes_From(string[] kinds, bool preGate, int expected) =>
+        Assert.Equal(expected, ExitCodes.From(kinds.Select(k =>
+            new Finding("X", "t", Enum.Parse<FindingKind>(k), 3, [])).ToArray(), preGate));
+}

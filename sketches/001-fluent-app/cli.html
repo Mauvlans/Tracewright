@@ -1,0 +1,43 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0d1b2a;padding:24px;font-family:Inter,"Segoe UI",sans-serif}
+.win{width:1180px;border-radius:8px;overflow:hidden;background:#0c0c0c;box-shadow:0 32px 64px #0008,0 0 0 1px #ffffff1a;position:relative}
+.tabs{height:40px;background:#202020;display:flex;align-items:flex-end;padding-left:8px;gap:2px}
+.tab{height:32px;padding:0 14px;display:flex;align-items:center;gap:8px;font-size:12px;color:#fff;background:#0c0c0c;border-radius:6px 6px 0 0}
+.tab.off{background:transparent;color:#aaa}
+.pill{position:absolute;right:140px;top:10px;font-size:11px;background:#433519;color:#fce100;padding:3px 10px;border-radius:10px;font-weight:600}
+pre{font-family:"JetBrains Mono","Cascadia Code",Consolas,monospace;font-size:13px;line-height:1.55;color:#cccccc;padding:16px 20px 22px}
+.p{color:#3b8eea}.c{color:#f9f1a5}.g{color:#16c60c}.r{color:#e74856}.y{color:#f9f1a5}.d{color:#767676}.b{font-weight:600;color:#fff}.a{color:#61d6d6}
+</style></head><body>
+<div class="win"><div class="tabs"><div class="tab">⚡ Administrator: PowerShell</div><div class="tab off">+</div></div>
+<span class="pill">Sample data · mockup</span>
+<pre><span class="p">PS C:\&gt;</span> <span class="c">tw</span> diagnose <span class="d">--symptom</span> network-slow <span class="d">--depth</span> deep <span class="d">--escalate</span> never <span class="d">--report</span> C:\Temp\tw-report.html
+
+<span class="b">Tracewright 0.1.0</span>  <span class="d">·  DESKTOP-ADAM01  ·  model qwen2.5-3b (2.9 GB)  ·  admin ✓</span>
+
+ <span class="g">✓</span> Inventory          14 third-party drivers · 3 NDIS LWFs · 41 WFP callouts      <span class="d">4.2s</span>
+ <span class="g">✓</span> Uptime gate        23 min ≥ 15 min                                             <span class="d">0.0s</span>
+ <span class="y">!</span> PerfMon baseline   non-unicast <span class="r">4,812 pkt/s</span> · DPC <span class="r">18.4%</span> on CPU 0                <span class="d">60.0s</span>
+ <span class="g">✓</span> WPR trace          CPU + DPC/ISR + Networking · 412 MB                         <span class="d">3m 00s</span>
+ <span class="g">✓</span> Digest             TraceProcessing → 6.1 KB evidence                           <span class="d">38.7s</span>
+ <span class="g">✓</span> Rules              6 evaluated · 2 fired                                       <span class="d">0.1s</span>
+
+<span class="r b">ROOT CAUSE</span>  <span class="b">Multicast storm on the LAN is overloading Windows Filtering Platform</span>   <span class="d">[NET-001 · confidence 4/5]</span>
+  • 92% of non-unicast packets come from <span class="a">192.168.1.61</span> (mDNS/SSDP), 4,427 pkt/s
+  • DPC time: <span class="a">vpnflt.sys</span> <span class="r">31.2%</span> · ndis.sys 11.9% · tcpip.sys 8.4%
+  • Ruled out: NIC driver/offloads (rt640x64 4.6%), Hyper-V vSwitch (not bound)
+
+<span class="y b">FIXES</span>
+  <span class="b">F1</span>  Block inbound SSDP/mDNS from 192.168.1.61 (firewall rule)            reversible    <span class="d">tw fix apply F1</span>
+  <span class="b">F2</span>  Update vpnflt.sys 4.2.1 → 4.6.0                                   needs reboot  <span class="d">tw fix apply F2</span>
+  <span class="d">Source fix: IGMP snooping / firmware on 192.168.1.61. Not on this PC.</span>
+
+Report  C:\Temp\tw-report.html   ·   Run  <span class="a">r-20261130-0241</span>   ·   exit code <span class="y">10</span> (finding)
+
+<span class="p">PS C:\&gt;</span> <span class="c">tw</span> fix apply F1 <span class="d">--run</span> r-20261130-0241 <span class="d">--yes</span> <span class="d">&amp;&amp;</span> <span class="c">tw</span> verify r-20261130-0241 <span class="d">--wait-gate</span>
+ <span class="g">✓</span> Backup  firewall export → C:\ProgramData\Tracewright\runs\r-20261130-0241\backup\fw.wfw
+ <span class="g">✓</span> Applied F1 · read back rule "Tracewright-001" ✓
+ <span class="d">…</span> Waiting for 15 min gate (stability window) <span class="d">14:59 remaining</span>
+</pre></div></body></html>

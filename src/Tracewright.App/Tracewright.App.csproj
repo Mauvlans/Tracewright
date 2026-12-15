@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Tracewright</AssemblyName>
+    <RootNamespace>Tracewright.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>0.4.1</Version>
+    <Product>Tracewright</Product>
+    <Copyright>Copyright (c) 2026 Adam Nichols (Mauvtek). MIT License.</Copyright>
+    <!-- WPF Fluent theme (ThemeMode) is flagged experimental; we accept it deliberately. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Tracewright.Core/Tracewright.Core.csproj" />
+    <ProjectReference Include="../Tracewright.Windows/Tracewright.Windows.csproj" />
+  </ItemGroup>
+</Project>

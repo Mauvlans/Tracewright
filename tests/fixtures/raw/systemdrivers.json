@@ -1,0 +1,7 @@
+[
+  {"Name":"WdFilter","DisplayName":"Microsoft Defender Antivirus Mini-Filter Driver","State":"Running","PathName":"C:\\WINDOWS\\system32\\drivers\\wd\\WdFilter.sys"},
+  {"Name":"npcap","DisplayName":"Npcap Packet Driver (NPCAP)","State":"Running","PathName":"\\SystemRoot\\system32\\DRIVERS\\npcap.sys"},
+  {"Name":"Beep","DisplayName":"Beep","State":"Stopped","PathName":"system32\\drivers\\beep.sys"},
+  {"Name":"odd","DisplayName":"Odd","State":"Running","PathName":"\\??\\C:\\Tools\\odd.sys"},
+  {"Name":"nopath","DisplayName":"No path","State":"Running","PathName":null}
+]

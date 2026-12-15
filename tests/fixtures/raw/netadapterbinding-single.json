@@ -1,0 +1,6 @@
+{
+    "Name":  "Ethernet",
+    "DisplayName":  "Npcap Packet Driver (NPCAP)",
+    "ComponentID":  "INSECURE_NPCAP",
+    "Enabled":  true
+}

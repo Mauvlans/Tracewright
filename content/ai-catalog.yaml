@@ -1,0 +1,66 @@
+# What Tracewright counts as an AI workload. Matching is evidence-based: a process is listed only if its
+# name, a loaded AI runtime library, an open model-server port, or a connection to a cloud AI service says so.
+# Process names are matched case-insensitively without ".exe". Wildcards (*) allowed in module names and domains.
+apps:
+  - { name: Microsoft Copilot,   kind: assistant,     processes: [copilotapp, copilotapphost, microsoft.copilot] }
+  - { name: ChatGPT,             kind: assistant,     processes: [chatgpt] }
+  - { name: Claude,              kind: assistant,     processes: [claude] }
+  - { name: Perplexity,          kind: assistant,     processes: [perplexity] }
+  - { name: Cursor,              kind: coding-agent,  processes: [cursor] }
+  - { name: Windsurf,            kind: coding-agent,  processes: [windsurf] }
+  - { name: Ollama,              kind: model-server,  processes: [ollama, ollama app, "ollama_llama_server"] }
+  - { name: LM Studio,           kind: model-server,  processes: [lm studio, lmstudio, lms] }
+  - { name: llama.cpp server,    kind: model-server,  processes: [llama-server, llama-cli, llamafile] }
+  - { name: Jan,                 kind: model-server,  processes: [jan] }
+  - { name: GPT4All,             kind: model-server,  processes: [gpt4all] }
+  - { name: AnythingLLM,         kind: model-server,  processes: [anythingllm] }
+  - { name: Foundry Local,       kind: model-server,  processes: [foundry, inference.service.agent] }
+  - { name: Windows AI (Recall / Click to Do), kind: windows-ai, processes: [aixhost, workloadssessionhost, aihost] }
+
+runtimes:
+  - { library: "onnxruntime*.dll",  label: ONNX Runtime }
+  - { library: "directml.dll",      label: DirectML }
+  - { library: "cudart64_*.dll",    label: NVIDIA CUDA }
+  - { library: "cublas64_*.dll",    label: NVIDIA cuBLAS }
+  - { library: "torch_cuda.dll",    label: PyTorch (CUDA) }
+  - { library: "torch_cpu.dll",     label: PyTorch }
+  - { library: "ggml*.dll",         label: llama.cpp / GGML }
+  - { library: "llama.dll",         label: llama.cpp }
+  - { library: "openvino*.dll",     label: Intel OpenVINO }
+  - { library: "qnnhtp*.dll",       label: Qualcomm NPU (QNN) }
+  - { library: "tensorflow*.dll",   label: TensorFlow }
+
+# classify: true = the port alone is distinctive enough to count a process as AI; false = supporting evidence only.
+ports:
+  - { port: 11434, label: Ollama API,    classify: true }
+  - { port: 1234,  label: LM Studio API, classify: false }
+  - { port: 4891,  label: GPT4All API,   classify: false }
+  - { port: 1337,  label: Jan API,       classify: false }
+
+cloud:
+  - { domain: "api.openai.com",                    label: OpenAI API }
+  - { domain: "chatgpt.com",                       label: ChatGPT }
+  - { domain: "*.chatgpt.com",                     label: ChatGPT }
+  - { domain: "api.anthropic.com",                 label: Anthropic API }
+  - { domain: "claude.ai",                         label: Claude }
+  - { domain: "*.claude.ai",                       label: Claude }
+  - { domain: "*.openai.azure.com",                label: Azure OpenAI }
+  - { domain: "*.cognitiveservices.azure.com",     label: Azure AI services }
+  - { domain: "*.services.ai.azure.com",           label: Azure AI Foundry }
+  - { domain: "api.githubcopilot.com",             label: GitHub Copilot }
+  - { domain: "*.githubcopilot.com",               label: GitHub Copilot }
+  - { domain: "copilot-proxy.githubusercontent.com", label: GitHub Copilot }
+  - { domain: "copilot.microsoft.com",             label: Microsoft Copilot }
+  - { domain: "generativelanguage.googleapis.com", label: Google Gemini API }
+  - { domain: "gemini.google.com",                 label: Google Gemini }
+  - { domain: "api.mistral.ai",                    label: Mistral API }
+  - { domain: "api.groq.com",                      label: Groq API }
+  - { domain: "api.cohere.ai",                     label: Cohere API }
+  - { domain: "api.cohere.com",                    label: Cohere API }
+  - { domain: "api.perplexity.ai",                 label: Perplexity API }
+  - { domain: "*.perplexity.ai",                   label: Perplexity }
+  - { domain: "api.x.ai",                          label: xAI API }
+  - { domain: "openrouter.ai",                     label: OpenRouter }
+  - { domain: "api.deepseek.com",                  label: DeepSeek API }
+  - { domain: "*.huggingface.co",                  label: Hugging Face }
+  - { domain: "huggingface.co",                    label: Hugging Face }

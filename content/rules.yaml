@@ -1,0 +1,13 @@
+net001:
+  nonUnicastPps: 1000
+  ratioToUnicast: 0.5
+cpu001:
+  dpcPercent: 10
+net005:
+  retransPerSec: 20
+gate:
+  minutes: 15
+ai001:
+  cpuPercent: 25          # all AI workloads together, % of the whole CPU
+  memoryPercent: 25       # all AI workloads together, % of physical RAM
+  acceleratorPercent: 50  # any single AI workload, GPU/NPU engine busy %

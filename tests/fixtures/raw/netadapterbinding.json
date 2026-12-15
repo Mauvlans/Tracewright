@@ -1,0 +1,7 @@
+[
+  {"Name":"Ethernet","DisplayName":"Internet Protocol Version 4 (TCP/IPv4)","ComponentID":"ms_tcpip","Enabled":true},
+  {"Name":"Ethernet","DisplayName":"QoS Packet Scheduler","ComponentID":"ms_pacer","Enabled":true},
+  {"Name":"Ethernet","DisplayName":"Npcap Packet Driver (NPCAP)","ComponentID":"INSECURE_NPCAP","Enabled":true},
+  {"Name":"Ethernet","DisplayName":"Client for Microsoft Networks","ComponentID":"ms_msclient","Enabled":true},
+  {"Name":"Ethernet","DisplayName":"Microsoft LLDP Protocol Driver","ComponentID":"ms_lldp","Enabled":false}
+]

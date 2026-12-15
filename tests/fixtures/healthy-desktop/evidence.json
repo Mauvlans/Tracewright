@@ -1,0 +1,150 @@
+{
+  "schemaVersion": "1.0",
+  "collectedAt": "2026-11-30T12:00:00+00:00",
+  "uptime": "02:00:00",
+  "preGate": false,
+  "counters": [
+    {
+      "name": "\\Network Interface(*)\\Packets Received Non-Unicast/sec",
+      "instance": "Intel[R] Ethernet Connection _2_I219-V",
+      "avg": 60,
+      "p95": 66.0,
+      "max": 72.0,
+      "samples": 60
+    },
+    {
+      "name": "\\Network Interface(*)\\Packets Received Unicast/sec",
+      "instance": "Intel[R] Ethernet Connection _2_I219-V",
+      "avg": 1903,
+      "p95": 2093.3,
+      "max": 2283.6,
+      "samples": 60
+    },
+    {
+      "name": "\\Network Interface(*)\\Packets Received Discarded",
+      "instance": "Intel[R] Ethernet Connection _2_I219-V",
+      "avg": 0,
+      "p95": 0.0,
+      "max": 0.0,
+      "samples": 60
+    },
+    {
+      "name": "\\Network Interface(*)\\Packets Received Non-Unicast/sec",
+      "instance": "Hyper-V Virtual Ethernet Adapter",
+      "avg": 60,
+      "p95": 66.0,
+      "max": 72.0,
+      "samples": 60
+    },
+    {
+      "name": "\\Network Interface(*)\\Packets Received Unicast/sec",
+      "instance": "Hyper-V Virtual Ethernet Adapter",
+      "avg": 1903,
+      "p95": 2093.3,
+      "max": 2283.6,
+      "samples": 60
+    },
+    {
+      "name": "\\Network Interface(*)\\Packets Received Discarded",
+      "instance": "Hyper-V Virtual Ethernet Adapter",
+      "avg": 0,
+      "p95": 0.0,
+      "max": 0.0,
+      "samples": 60
+    },
+    {
+      "name": "\\Processor Information(*)\\% DPC Time",
+      "instance": "0,0",
+      "avg": 1.2,
+      "p95": 1.32,
+      "max": 1.44,
+      "samples": 60
+    },
+    {
+      "name": "\\Processor Information(*)\\% Interrupt Time",
+      "instance": "0,0",
+      "avg": 0.5,
+      "p95": 0.55,
+      "max": 0.6,
+      "samples": 60
+    },
+    {
+      "name": "\\Processor Information(*)\\% DPC Time",
+      "instance": "0,1",
+      "avg": 1.2,
+      "p95": 1.32,
+      "max": 1.44,
+      "samples": 60
+    },
+    {
+      "name": "\\Processor Information(*)\\% Interrupt Time",
+      "instance": "0,1",
+      "avg": 0.5,
+      "p95": 0.55,
+      "max": 0.6,
+      "samples": 60
+    },
+    {
+      "name": "\\Processor Information(*)\\% DPC Time",
+      "instance": "0,2",
+      "avg": 1.7,
+      "p95": 1.87,
+      "max": 2.04,
+      "samples": 60
+    },
+    {
+      "name": "\\Processor Information(*)\\% Interrupt Time",
+      "instance": "0,2",
+      "avg": 0.5,
+      "p95": 0.55,
+      "max": 0.6,
+      "samples": 60
+    },
+    {
+      "name": "\\Processor Information(*)\\% DPC Time",
+      "instance": "0,3",
+      "avg": 1.1,
+      "p95": 1.2100000000000002,
+      "max": 1.32,
+      "samples": 60
+    },
+    {
+      "name": "\\Processor Information(*)\\% Interrupt Time",
+      "instance": "0,3",
+      "avg": 0.5,
+      "p95": 0.55,
+      "max": 0.6,
+      "samples": 60
+    },
+    {
+      "name": "\\TCPv4\\Segments Retransmitted/sec",
+      "instance": "",
+      "avg": 1,
+      "p95": 1.1,
+      "max": 1.2,
+      "samples": 60
+    }
+  ],
+  "inventory": {
+    "drivers": [],
+    "miniFilters": [],
+    "lwfs": [],
+    "adapters": [
+      {
+        "name": "Ethernet",
+        "description": "Intel(R) Ethernet Connection #2/I219-V",
+        "up": true,
+        "physical": true,
+        "linkSpeedBps": 1000000000
+      },
+      {
+        "name": "vEthernet (Default Switch)",
+        "description": "Hyper-V Virtual Ethernet Adapter",
+        "up": true,
+        "physical": false,
+        "linkSpeedBps": 10000000000
+      }
+    ],
+    "unavailable": {}
+  }
+}

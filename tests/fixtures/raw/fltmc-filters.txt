@@ -1,0 +1,13 @@
+
+Filter Name                     Num Instances    Altitude    Frame
+------------------------------  -------------  ------------  -----
+bindflt                                 1       409800         0
+UCPD                                   10       385250.5       0
+WdFilter                               10       328010         0
+storqosflt                              0       244000         0
+wcifs                                   0       189900         0
+FileCrypt                               0       141100         0
+luafv                                   1       135000         0
+npsvctrig                               1        46000         0
+Wof                                     8        40700         0
+FileInfo                               10        40500         0

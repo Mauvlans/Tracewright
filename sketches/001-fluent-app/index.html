@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Tracewright: Fluent mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --font:"Segoe UI Variable Text","Segoe UI",Inter,system-ui,sans-serif;
+  --mica:#f3f3f3; --layer:#ffffffb3; --card:#ffffff; --card2:#f9f9f9; --stroke:#e5e5e5;
+  --fg:#1a1a1a; --fg2:#5c5c5c; --fg3:#8a8a8a; --accent:#0067c0; --accentFg:#fff; --accentSoft:#e6f0fa;
+  --ok:#0f7b0f; --okSoft:#dff6dd; --warn:#9d5d00; --warnSoft:#fff4ce; --bad:#c42b1c; --badSoft:#fde7e9;
+  --navSel:#0000000a;
+}
+.dark{
+  --mica:#202020; --layer:#2b2b2bcc; --card:#2b2b2b; --card2:#323232; --stroke:#3a3a3a;
+  --fg:#ffffff; --fg2:#c5c5c5; --fg3:#9a9a9a; --accent:#4cc2ff; --accentFg:#000; --accentSoft:#0b3a55;
+  --ok:#6ccb5f; --okSoft:#1f3a1d; --warn:#fce100; --warnSoft:#433519; --bad:#ff99a4; --badSoft:#442726;
+  --navSel:#ffffff0f;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-feature-settings:"calt" 0;font-family:var(--font);background:#c9d6e3;padding:24px;color:var(--fg);font-size:14px}
+body.dark{background:#0d1b2a}
+.win{width:1280px;border-radius:8px;overflow:hidden;background:var(--mica);box-shadow:0 32px 64px #00000047,0 0 0 1px #0000001a;
+  background-image:radial-gradient(ellipse at 0% 0%, #dbe7f5 0, transparent 55%),radial-gradient(ellipse at 100% 100%, #efe4f4 0, transparent 50%)}
+.dark .win{background-image:radial-gradient(ellipse at 0% 0%, #1d2a3a 0, transparent 55%),radial-gradient(ellipse at 100% 100%, #2a2033 0, transparent 50%)}
+.titlebar{height:48px;display:flex;align-items:center;gap:12px;padding:0 0 0 16px;font-size:12px}
+.logo{width:18px;height:18px;border-radius:4px;background:linear-gradient(135deg,var(--accent),#7a5cff);display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700}
+.tb-search{margin:0 auto;width:420px;height:32px;border-radius:4px;background:var(--layer);border:1px solid var(--stroke);border-bottom-color:var(--fg3);display:flex;align-items:center;padding:0 12px;color:var(--fg3)}
+.caps{display:flex;height:100%}.caps span{width:46px;display:grid;place-items:center;color:var(--fg2)}
+.pill{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--warnSoft);color:var(--warn);font-weight:600}
+.body{display:flex;min-height:760px}
+nav{width:240px;padding:4px 4px 12px}
+nav a{display:flex;align-items:center;gap:12px;height:36px;padding:0 12px;margin:2px 4px;border-radius:4px;color:var(--fg);text-decoration:none;position:relative}
+nav a:hover{background:var(--navSel)}
+nav a.sel{background:var(--navSel);font-weight:600}
+nav a.sel:before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--accent)}
+nav .ic{width:16px;text-align:center;font-size:15px;opacity:.85}
+nav .sep{height:1px;background:var(--stroke);margin:8px 12px}
+nav .foot{margin-top:auto}
+main{flex:1;background:var(--layer);border-top-left-radius:8px;border:1px solid var(--stroke);border-right:0;border-bottom:0;padding:28px 40px 40px;overflow:hidden}
+h1{font-size:28px;font-weight:600;letter-spacing:-.2px;margin-bottom:4px}
+.sub{color:var(--fg2);margin-bottom:24px}
+h2{font-size:20px;font-weight:600;margin:24px 0 12px}
+h3{font-size:14px;font-weight:600}
+.card{background:var(--card);border:1px solid var(--stroke);border-radius:8px;padding:16px 20px}
+.grid{display:grid;gap:12px}
+.g3{grid-template-columns:repeat(3,1fr)}.g2{grid-template-columns:1fr 1fr}.g4{grid-template-columns:repeat(4,1fr)}
+.sym{cursor:pointer;transition:.1s}.sym:hover{background:var(--card2)}
+.sym.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.sym .em{font-size:22px;margin-bottom:8px}
+.sym p{color:var(--fg2);font-size:12px;margin-top:4px}
+.btn{text-decoration:none;display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 16px;border-radius:4px;border:1px solid var(--stroke);background:var(--card);color:var(--fg);font:inherit;cursor:pointer}
+.btn.pri{background:var(--accent);color:var(--accentFg);border-color:transparent;font-weight:600}
+.btn:hover{filter:brightness(.97)}
+.row{display:flex;align-items:center;gap:12px}
+.spacer{flex:1}
+.input{height:36px;border-radius:4px;border:1px solid var(--stroke);border-bottom:2px solid var(--accent);background:var(--card);display:flex;align-items:center;padding:0 12px;color:var(--fg)}
+.setting{display:flex;align-items:center;gap:16px;padding:14px 20px;background:var(--card);border:1px solid var(--stroke);border-radius:6px;margin-bottom:4px}
+.setting .t{flex:1}.setting .t small{display:block;color:var(--fg2);font-size:12px}
+.toggle{width:40px;height:20px;border-radius:10px;background:var(--accent);position:relative}
+.toggle:after{content:"";position:absolute;right:4px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--accentFg)}
+.toggle.off{background:transparent;border:1px solid var(--fg2)}.toggle.off:after{left:4px;right:auto;top:3px;background:var(--fg2)}
+.combo{height:32px;min-width:180px;border:1px solid var(--stroke);border-radius:4px;background:var(--card2);display:flex;align-items:center;justify-content:space-between;padding:0 12px;gap:12px}
+.info{border-radius:6px;padding:12px 16px;display:flex;gap:12px;align-items:flex-start;border:1px solid var(--stroke)}
+.info.warn{background:var(--warnSoft)}.info.ok{background:var(--okSoft)}.info.bad{background:var(--badSoft)}.info.acc{background:var(--accentSoft)}
+.info b{display:block}
+.steps{list-style:none}
+.steps li{display:flex;gap:14px;padding:10px 0;border-bottom:1px solid var(--stroke);align-items:center}
+.steps li:last-child{border:0}
+.dot{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
+.d-ok{background:var(--ok);color:#fff}.d-run{border:2px solid var(--accent);border-top-color:transparent;animation:spin 1s linear infinite}.d-wait{border:1px solid var(--fg3)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.steps .s{flex:1}.steps small{color:var(--fg2)}
+.prog{height:4px;border-radius:2px;background:var(--stroke);overflow:hidden;margin-top:8px}.prog i{display:block;height:100%;background:var(--accent)}
+.metric .v{font-size:26px;font-weight:600}.metric .l{color:var(--fg2);font-size:12px}
+.metric .v.bad{color:var(--bad)}.metric .v.ok{color:var(--ok)}
+.spark{height:40px;margin-top:8px}
+.bars .b{display:grid;grid-template-columns:170px 1fr 54px;gap:12px;align-items:center;margin:8px 0;font-family:Consolas,"Cascadia Mono",monospace;font-size:12px}
+.bars .track{height:10px;background:var(--card2);border-radius:5px;overflow:hidden}
+.bars .track i{display:block;height:100%;background:var(--accent);border-radius:5px}
+.bars .track i.hot{background:var(--bad)}
+.tag{font-size:11px;padding:2px 8px;border-radius:4px;font-weight:600;display:inline-block}
+.tag.bad{background:var(--badSoft);color:var(--bad)}.tag.ok{background:var(--okSoft);color:var(--ok)}.tag.warn{background:var(--warnSoft);color:var(--warn)}.tag.acc{background:var(--accentSoft);color:var(--accent)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--fg2);font-weight:500;padding:8px 10px;border-bottom:1px solid var(--stroke)}
+td{padding:9px 10px;border-bottom:1px solid var(--stroke)}
+td.mono{font-family:Consolas,"Cascadia Mono",monospace;font-size:12px}
+.cause{border-left:4px solid var(--bad)}
+.conf{display:flex;gap:3px}.conf i{width:18px;height:6px;border-radius:3px;background:var(--stroke)}.conf i.on{background:var(--ok)}
+.ba{display:grid;grid-template-columns:1fr 40px 1fr;align-items:center;text-align:center}
+.ba .arrow{font-size:20px;color:var(--fg3)}
+.code{font-family:Consolas,"Cascadia Mono",monospace;font-size:12px;background:var(--card2);border:1px solid var(--stroke);border-radius:4px;padding:10px 12px;white-space:pre;color:var(--fg2)}
+.sample{position:absolute;right:160px;top:14px;font-size:11px;background:var(--warnSoft);color:var(--warn);padding:3px 10px;border-radius:10px;font-weight:600}
+.fi{width:16px;height:16px;flex:none;vertical-align:-3px}.chev{width:12px;height:12px;opacity:.7}
+nav .ic{display:grid;place-items:center}nav a.sel .ic{color:var(--accent)}
+.sym .em{width:40px;height:40px;border-radius:8px;display:grid;place-items:center;background:var(--accentSoft);color:var(--accent);margin-bottom:12px}.sym .em .fi{width:22px;height:22px}
+.ib{display:grid;place-items:center;padding-top:1px}.ib .fi{width:20px;height:20px}.info.acc .ib{color:var(--accent)}.info.warn .ib{color:var(--warn)}.info.ok .ib{color:var(--ok)}
+.caps .fi{width:12px;height:12px}.tb-search .fi{width:14px;height:14px}
+.screen{display:none}.screen.on{display:block}
+.chat{display:flex;gap:10px;align-items:flex-start;margin-top:12px}
+.chat .av{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#7a5cff);flex:none}
+.chat .bub{background:var(--card2);border:1px solid var(--stroke);border-radius:8px;padding:10px 14px;color:var(--fg)}
+</style></head>
+<body>
+<div class="win" style="position:relative">
+  <div class="titlebar">
+    <div class="logo">T</div><span>Tracewright</span><span class="pill">Preview</span>
+    <div class="tb-search"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M16.1 17.16a8 8 0 1 1 1.06-1.06l4.62 4.62a.75.75 0 1 1-1.06 1.06zM17.5 11a6.5 6.5 0 1 0-13 0 6.5 6.5 0 0 0 13 0"/></svg>&nbsp;&nbsp;Search findings, drivers, past runs</div>
+    <div class="caps"><span><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M3.75 12.5h16.5a.75.75 0 0 0 0-1.5H3.75a.75.75 0 0 0 0 1.5"/></svg></span><span><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M5.75 3h12.5A2.75 2.75 0 0 1 21 5.75v12.5A2.75 2.75 0 0 1 18.25 21H5.75A2.75 2.75 0 0 1 3 18.25V5.75A2.75 2.75 0 0 1 5.75 3m0 1.5c-.69 0-1.25.56-1.25 1.25v12.5c0 .69.56 1.25 1.25 1.25h12.5c.69 0 1.25-.56 1.25-1.25V5.75c0-.69-.56-1.25-1.25-1.25z"/></svg></span><span><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="m4.4 4.55.07-.08a.75.75 0 0 1 .98-.07l.08.07L12 10.94l6.47-6.47a.75.75 0 1 1 1.06 1.06L13.06 12l6.47 6.47c.27.27.3.68.07.98l-.07.08a.75.75 0 0 1-.98.07l-.08-.07L12 13.06l-6.47 6.47a.75.75 0 0 1-1.06-1.06L10.94 12 4.47 5.53a.75.75 0 0 1-.07-.98l.07-.08z"/></svg></span></div>
+  </div>
+  <div class="sample">Sample data · mockup</div>
+  <div class="body">
+    <nav>
+      <a href="#home" data-s="home"><span class="ic"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M2.75 2.5a.75.75 0 0 0-.75.75V9a6 6 0 0 0 5.25 5.95v.8a6 6 0 0 0 12 0v-.84a3 3 0 1 0-1.5 0v.84a4.5 4.5 0 0 1-9 0v-.8A6 6 0 0 0 14 9V3.25a.75.75 0 0 0-.75-.75h-2.5a.75.75 0 0 0 0 1.5h1.75v5a4.5 4.5 0 1 1-9 0V4h1.75a.75.75 0 0 0 0-1.5zm15.75 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3"/></svg></span>Diagnose</a>
+      <a href="#run" data-s="run"><span class="ic"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M4.5 3.75a.75.75 0 0 0-1.5 0v14C3 19.55 4.46 21 6.25 21h14a.75.75 0 0 0 0-1.5h-14c-.97 0-1.75-.78-1.75-1.75zM14.75 6a.75.75 0 0 0 0 1.5h3.19l-4.69 4.69-1.97-1.97a.75.75 0 0 0-1.06 0l-3.75 3.75a.75.75 0 1 0 1.06 1.06l3.22-3.22 1.97 1.97c.3.3.77.3 1.06 0L19 8.56v3.2a.75.75 0 0 0 1.5 0V6.75a.75.75 0 0 0-.75-.75z"/></svg></span>Investigation</a>
+      <a href="#findings" data-s="findings"><span class="ic"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M16.1 17.16a8 8 0 1 1 1.06-1.06l4.62 4.62a.75.75 0 1 1-1.06 1.06zM17.5 11a6.5 6.5 0 1 0-13 0 6.5 6.5 0 0 0 13 0"/></svg></span>Findings</a>
+      <a href="#fix" data-s="fix"><span class="ic"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M11 7.5a5.5 5.5 0 0 1 7.66-5.06.75.75 0 0 1 .24 1.22L16.3 6.25l1.44 1.44 2.59-2.59a.75.75 0 0 1 1.22.24 5.49 5.49 0 0 1-6.35 7.5l-8.3 8.32a2.87 2.87 0 1 1-4.07-4.06l8.31-8.31Q11 8.16 11 7.5m5.5-4a4 4 0 0 0-3.8 5.27c.1.27.03.57-.18.77L3.9 18.16a1.37 1.37 0 0 0 1.94 1.94l8.63-8.62c.2-.2.5-.27.76-.18a4 4 0 0 0 5.25-4.22l-1.85 1.85c-.48.48-1.28.48-1.76 0l-1.8-1.8a1.25 1.25 0 0 1 0-1.76l1.85-1.85z"/></svg></span>Fix &amp; verify</a>
+      <div class="sep"></div>
+      <a href="#inv" data-s="inv"><span class="ic"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M13 2a3 3 0 0 1 3 2.82V5h2.25c.87 0 1.59.63 1.73 1.46l.01.15.01.14v3.75h-2a1.5 1.5 0 0 0-1.48 1.24l-.01.13V12c0 .74.53 1.37 1.23 1.48l.13.02H20v3.75c0 .92-.7 1.67-1.6 1.75H16v.17a3 3 0 0 1-2.64 2.8l-.18.02H13a3 3 0 0 1-3-2.81V19H7.75c-.87 0-1.59-.63-1.73-1.46l-.01-.14-.01-.15V15h-.16a3 3 0 0 1-2.8-2.64l-.02-.18V12a3 3 0 0 1 2.82-3H6V6.75c0-.87.63-1.59 1.46-1.73l.15-.01.14-.01H10v-.17a3 3 0 0 1 2.64-2.8l.18-.02zm0 1.5c-.78 0-1.42.6-1.5 1.36V6.5H7.75a.25.25 0 0 0-.24.2l-.01.05v3.75H6a1.5 1.5 0 0 0-.14 3H7.5v3.75q.01.2.2.25h3.8V19a1.5 1.5 0 0 0 3 .14V17.5h3.75q.2-.01.24-.19l.01-.06V15h-.7a3 3 0 0 1-2.8-2.85v-.35A3 3 0 0 1 17.84 9h.67V6.75q0-.15-.13-.22l-.06-.02-.06-.01H14.5V5c0-.82-.67-1.5-1.5-1.5"/></svg></span>Drivers &amp; filters</a>
+      <a href="#hist"><span class="ic"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M12 4.5a7.5 7.5 0 1 1-7.42 6.4c.07-.46-.26-.9-.72-.9-.37 0-.7.26-.76.62Q3 11.3 3 12a9 9 0 1 0 3-6.7V4.24a.75.75 0 0 0-1.5 0v3c0 .41.34.75.75.75h3a.75.75 0 0 0 0-1.5H6.9a7.5 7.5 0 0 1 5.1-2m.5 3.25a.75.75 0 0 0-1.5 0v4.5c0 .41.34.75.75.75h3a.75.75 0 0 0 0-1.5H12.5z"/></svg></span>History</a>
+      <div class="sep"></div>
+      <a href="#set" data-s="set"><span class="ic"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M12.01 2.25q1.11.01 2.18.25c.32.07.55.33.59.65l.17 1.53a1.38 1.38 0 0 0 1.92 1.11l1.4-.61c.3-.13.64-.06.85.17a10 10 0 0 1 2.2 3.8c.1.3 0 .63-.26.82l-1.25.92a1.38 1.38 0 0 0 0 2.22l1.25.92c.26.19.36.52.27.82a10 10 0 0 1-2.2 3.8.75.75 0 0 1-.85.17l-1.4-.62a1.38 1.38 0 0 0-1.93 1.12l-.17 1.52a.75.75 0 0 1-.58.65 9.5 9.5 0 0 1-4.4 0 .75.75 0 0 1-.57-.65l-.17-1.52a1.38 1.38 0 0 0-1.93-1.11l-1.4.62a.75.75 0 0 1-.85-.18 10 10 0 0 1-2.2-3.8c-.1-.3 0-.63.26-.82l1.25-.92a1.38 1.38 0 0 0 0-2.22l-1.24-.92a.75.75 0 0 1-.28-.82 10 10 0 0 1 2.2-3.8c.23-.23.57-.3.86-.17l1.4.62c.4.17.86.15 1.25-.08.38-.22.63-.6.68-1.04l.17-1.53a.75.75 0 0 1 .58-.65q1.08-.24 2.2-.25m0 1.5q-.67 0-1.35.12l-.11.97a2.9 2.9 0 0 1-4.03 2.33l-.9-.4A8 8 0 0 0 4.29 9.1l.8.59a2.88 2.88 0 0 1 0 4.64l-.8.59a8 8 0 0 0 1.35 2.32l.9-.4a2.88 2.88 0 0 1 4.02 2.32l.1.99q1.35.22 2.7 0l.1-.99a2.88 2.88 0 0 1 4.02-2.32l.9.4a8 8 0 0 0 1.35-2.32l-.8-.59a2.88 2.88 0 0 1 0-4.64l.8-.59a8 8 0 0 0-1.35-2.32l-.9.4q-.55.24-1.15.24c-1.47 0-2.7-1.1-2.86-2.57l-.11-.97q-.68-.11-1.34-.12M12 8.25a3.75 3.75 0 1 1 0 7.5 3.75 3.75 0 0 1 0-7.5m0 1.5a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5"/></svg></span>Settings</a>
+    </nav>
+    <main>
+
+<!-- HOME -->
+<section class="screen" id="s-home">
+  <h1>What's going on?</h1>
+  <div class="sub">Pick a symptom or describe it. Tracewright gathers evidence first and changes nothing without asking.</div>
+  <div class="grid g3">
+    <div class="card sym sel"><div class="em"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m2.94 14.5H9.06c.65 2.41 1.79 4 2.94 4s2.29-1.59 2.94-4m-7.43 0H4.79a8.5 8.5 0 0 0 4.09 3.41q-.79-1.25-1.27-3.02zm11.7 0H16.5c-.32 1.33-.79 2.5-1.37 3.41a8.5 8.5 0 0 0 3.9-3.13zM7.1 10H3.74v.02a8.5 8.5 0 0 0 .3 4.98h3.18a20 20 0 0 1-.13-5m8.3 0H8.6a19 19 0 0 0 .14 5h6.52a19 19 0 0 0 .14-5m4.87 0h-3.35a21 21 0 0 1-.13 5h3.18a8.5 8.5 0 0 0 .3-5M8.88 4.09h-.02a8.5 8.5 0 0 0-4.61 4.4l3.05.01c.31-1.75.86-3.28 1.58-4.41m3.12-.6-.12.01c-1.26.12-2.48 2.12-3.05 5h6.34c-.56-2.87-1.78-4.87-3.04-5zm3.12.6.1.17A13 13 0 0 1 16.7 8.5h3.05a8.5 8.5 0 0 0-4.34-4.29z"/></svg></div><h3>Network is slow</h3><p>Downloads, browsing, Teams or RDP lag</p></div>
+    <div class="card sym"><div class="em"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M9.25 2c.41 0 .75.34.75.75v2.5a.75.75 0 0 1-1.5 0v-2.5c0-.41.34-.75.75-.75M4.47 3.97c.3-.3.77-.3 1.06 0l1.75 1.75a.75.75 0 1 1-1.06 1.06L4.47 5.03a.75.75 0 0 1 0-1.06m9.56 0c.3.3.3.77 0 1.06l-1.75 1.75a.75.75 0 1 1-1.06-1.06l1.75-1.75c.3-.3.77-.3 1.06 0M2.5 8.75c0-.41.34-.75.75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75m8.18-.26a1.32 1.32 0 0 0-2.18 1v11.27c0 1.21 1.5 1.78 2.3.88l2.62-2.92c.27-.31.66-.5 1.07-.5l3.84-.16a1.32 1.32 0 0 0 .8-2.32zM10 20.29V9.89l7.81 6.69-3.38.13c-.82.03-1.59.4-2.13 1z"/></svg></div><h3>UI hitches / stutter</h3><p>Mouse, typing or video freezes briefly</p></div>
+    <div class="card sym"><div class="em"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M12 2a3.25 3.25 0 0 1 3.24 3.07l.01.18v7.95l.08.07a5 5 0 0 1 1.64 3.22l.02.26.01.25a5 5 0 1 1-8.51-3.56l.18-.17.08-.07V5.25a3.25 3.25 0 0 1 2.88-3.23l.19-.01zm0 1.5c-.92 0-1.67.7-1.74 1.6l-.01.15v8.7l-.3.22a3.5 3.5 0 1 0 4.27.13l-.16-.13-.3-.22-.01-8.7c0-.97-.78-1.75-1.75-1.75M12 8c.41 0 .75.34.75.75v5.86a2.5 2.5 0 1 1-1.5 0V8.75c0-.41.34-.75.75-.75"/></svg></div><h3>High CPU at idle</h3><p>Fans spin up, something busy in the background</p></div>
+    <div class="card sym"><div class="em"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M5 7h14a3 3 0 0 1 3 2.82V14a3 3 0 0 1-2.82 3H5a3 3 0 0 1-3-2.82V10a3 3 0 0 1 2.82-3zh14zm14 1.5H5c-.83 0-1.5.67-1.5 1.5v4c0 .83.67 1.5 1.5 1.5h14c.83 0 1.5-.67 1.5-1.5v-4c0-.83-.67-1.5-1.5-1.5M18 10a1 1 0 1 1 0 2 1 1 0 0 1 0-2m-4 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2"/></svg></div><h3>Apps slow to open</h3><p>Disk, file scanning or storage latency</p></div>
+    <div class="card sym"><div class="em"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M12 5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17m0 1.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14M12 8c.38 0 .7.28.74.65l.01.1v4.5a.75.75 0 0 1-1.5.1v-4.6c0-.41.34-.75.75-.75m7.15-2.89.08.06 1.16.97a.75.75 0 0 1-.88 1.21l-.08-.06-1.16-.96a.75.75 0 0 1 .88-1.22m-4.9-2.61a.75.75 0 0 1 .1 1.5h-4.6a.75.75 0 0 1-.1-1.5h4.6"/></svg></div><h3>Slow boot or sign-in</h3><p>Long wait at the spinner or a black screen</p></div>
+    <div class="card sym"><div class="em"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M20.95 3.05a3.6 3.6 0 0 0-5.06 0L3.94 15c-.4.4-.7.92-.82 1.48l-1.1 4.6a.75.75 0 0 0 .9.9l4.6-1.1A3 3 0 0 0 9 20.07L20.95 8.11a3.6 3.6 0 0 0 0-5.06m-4 1.06a2.08 2.08 0 1 1 2.94 2.94l-.89.89L16.06 5zM15 6.06 17.94 9l-10 10a1.6 1.6 0 0 1-.76.43l-3.42.8.82-3.4q.1-.45.42-.77z"/></svg></div><h3>Something else</h3><p>Describe it in your own words</p></div>
+  </div>
+  <h2>Details</h2>
+  <div class="input">It's slow after about 10 minutes of uptime, Teams calls drop, a reboot fixes it for a bit</div>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="setting" style="margin:0"><div class="t">When does it happen?<small>Shapes the capture window</small></div><div class="combo">Right now, it's happening<svg class="fi chev" fill="currentColor" viewBox="0 0 24 24"><path d="M4.22 8.47c.3-.3.77-.3 1.06 0L12 15.19l6.72-6.72a.75.75 0 1 1 1.06 1.06l-7.25 7.25c-.3.3-.77.3-1.06 0L4.22 9.53a.75.75 0 0 1 0-1.06"/></svg></div></div>
+    <div class="setting" style="margin:0"><div class="t">Investigation depth<small>Deep adds kernel traces (WPR)</small></div><div class="combo">Deep, about 6 min<svg class="fi chev" fill="currentColor" viewBox="0 0 24 24"><path d="M4.22 8.47c.3-.3.77-.3 1.06 0L12 15.19l6.72-6.72a.75.75 0 1 1 1.06 1.06l-7.25 7.25c-.3.3-.77.3-1.06 0L4.22 9.53a.75.75 0 0 1 0-1.06"/></svg></div></div>
+  </div>
+  <div class="row" style="margin-top:24px">
+    <div class="info acc" style="flex:1"><span class="ib"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M3 5.75c0-.41.34-.75.75-.75q3.99 0 7.8-2.85c.27-.2.63-.2.9 0Q16.26 5 20.25 5c.41 0 .75.34.75.75V11q0 .5-.04 1a7 7 0 0 0-1.46-.69V6.48a14.4 14.4 0 0 1-7.5-2.8 14.4 14.4 0 0 1-7.5 2.8V11c0 4.15 2.33 7.22 7.13 9.28q.4.84 1 1.52l-.36.15a.8.8 0 0 1-.54 0C5.96 19.68 3 16 3 11zM23 17.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0m-2.15-2.35a.5.5 0 0 0-.7 0l-3.65 3.64-1.65-1.64a.5.5 0 0 0-.7.7l2 2c.2.2.5.2.7 0l4-4a.5.5 0 0 0 0-.7"/></svg></span><div><b>Runs locally</b><span style="color:var(--fg2)">Traces stay on this PC. Local model: Qwen2.5-3B (2.9 GB RAM). Escalation to a larger model only with your consent.</span></div></div>
+    <a class="btn pri" href="#run" style="height:40px;padding:0 28px">Start investigation</a>
+  </div>
+</section>
+
+<!-- RUN -->
+<section class="screen" id="s-run">
+  <div class="row"><div><h1>Investigating: Network is slow</h1><div class="sub">Started 2:41 PM · Uptime 23 min (gate passed ✓) · DESKTOP-ADAM01</div></div><div class="spacer"></div><button class="btn"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M6.25 3C5.01 3 4 4 4 5.25v13.5C4 19.99 5 21 6.25 21h2.5C9.99 21 11 20 11 18.75V5.25C11 4.01 10 3 8.75 3zM5.5 5.25c0-.41.34-.75.75-.75h2.5c.41 0 .75.34.75.75v13.5c0 .41-.34.75-.75.75h-2.5a.75.75 0 0 1-.75-.75zM15.25 3C14.01 3 13 4 13 5.25v13.5c0 1.24 1 2.25 2.25 2.25h2.5c1.24 0 2.25-1 2.25-2.25V5.25C20 4.01 19 3 17.75 3zm-.75 2.25c0-.41.34-.75.75-.75h2.5c.41 0 .75.34.75.75v13.5c0 .41-.34.75-.75.75h-2.5a.75.75 0 0 1-.75-.75z"/></svg>Pause</button><button class="btn"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="m4.4 4.55.07-.08a.75.75 0 0 1 .98-.07l.08.07L12 10.94l6.47-6.47a.75.75 0 1 1 1.06 1.06L13.06 12l6.47 6.47c.27.27.3.68.07.98l-.07.08a.75.75 0 0 1-.98.07l-.08-.07L12 13.06l-6.47 6.47a.75.75 0 0 1-1.06-1.06L10.94 12 4.47 5.53a.75.75 0 0 1-.07-.98l.07-.08z"/></svg>Cancel</button></div>
+  <div class="grid" style="grid-template-columns:1.1fr 1fr">
+    <div class="card">
+      <h3>Playbook · network-slow</h3>
+      <ul class="steps" style="margin-top:6px">
+        <li><span class="dot d-ok">✓</span><div class="s">Inventory drivers, minifilters, NDIS filters, WFP callouts<br><small>14 third-party kernel drivers · 3 NDIS LWFs · 41 WFP callouts</small></div></li>
+        <li><span class="dot d-ok">✓</span><div class="s">Check uptime gate<br><small>23 min ≥ 15 min. Results won't be skewed by a fresh reboot.</small></div></li>
+        <li><span class="dot d-ok">✓</span><div class="s">PerfMon baseline · 60 s<br><small>Non-unicast 4,812 pkt/s ⚠ · DPC 18.4% on CPU 0</small></div></li>
+        <li><span class="dot d-run"></span><div class="s">WPR kernel trace · CPU + DPC/ISR + Networking<br><small>1 min 40 s of 3 min · 412 MB</small><div class="prog"><i style="width:56%"></i></div></div></li>
+        <li><span class="dot d-wait"></span><div class="s" style="color:var(--fg3)">Digest trace (TraceProcessing)</div></li>
+        <li><span class="dot d-wait"></span><div class="s" style="color:var(--fg3)">Run rules &amp; reason</div></li>
+      </ul>
+    </div>
+    <div>
+      <div class="grid g2">
+        <div class="card metric"><div class="l">Non-unicast packets/s</div><div class="v bad">4,812</div>
+          <svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none"><polyline fill="none" stroke="var(--bad)" stroke-width="2" points="0,34 20,33 40,30 60,22 80,14 100,12 120,9 140,10 160,7 180,8 200,6"/></svg></div>
+        <div class="card metric"><div class="l">DPC time · CPU 0</div><div class="v bad">18.4%</div>
+          <svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none"><polyline fill="none" stroke="var(--bad)" stroke-width="2" points="0,30 20,28 40,26 60,20 80,18 100,15 120,16 140,12 160,13 180,10 200,11"/></svg></div>
+        <div class="card metric"><div class="l">TCP retransmits/s</div><div class="v">37</div>
+          <svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none"><polyline fill="none" stroke="var(--accent)" stroke-width="2" points="0,30 20,26 40,28 60,24 80,25 100,20 120,22 140,19 160,21 180,18 200,19"/></svg></div>
+        <div class="card metric"><div class="l">WFP drops/s</div><div class="v">212</div>
+          <svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none"><polyline fill="none" stroke="var(--accent)" stroke-width="2" points="0,34 20,32 40,30 60,28 80,24 100,22 120,20 140,18 160,17 180,15 200,14"/></svg></div>
+      </div>
+      <div class="chat"><div class="av"></div><div class="bub"><b>Tracewright</b><br>Broadcast/multicast traffic is about 40× what a normal desktop sees, and DPC time is pinned to CPU 0. I'm tracing which driver spends that DPC time before considering driver or offload theories.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- FINDINGS -->
+<section class="screen" id="s-findings">
+  <div class="row"><div><h1>Findings</h1><div class="sub">Network is slow · 3 min trace · 6 rules evaluated · 2 fired</div></div><div class="spacer"></div><button class="btn"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M2.75 4.5c.38 0 .7.28.75.65v13.1a.75.75 0 0 1-1.5.1V5.26c0-.41.34-.75.75-.75m12.9 1.8.07-.08a.75.75 0 0 1 .98-.07l.08.07 5 5c.26.26.29.68.07.97l-.07.09-5 5a.75.75 0 0 1-1.13-.97l.07-.09 3.71-3.72H5.75a.75.75 0 0 1-.74-.64v-.1c0-.38.28-.7.64-.75h13.8l-3.73-3.73a.75.75 0 0 1-.07-.98l.07-.08z"/></svg>Export report</button><button class="btn"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M8.67 15.73q.37.27.83.27a1.4 1.4 0 0 0 1.33-.88l.61-1.86a2.9 2.9 0 0 1 1.82-1.81l1.78-.58a1.44 1.44 0 0 0-.06-2.74l-1.75-.57a2.9 2.9 0 0 1-1.82-1.82l-.58-1.78a1.45 1.45 0 0 0-2.73.02l-.59 1.8a2.9 2.9 0 0 1-1.77 1.78l-1.77.57a1.44 1.44 0 0 0 .01 2.73l1.76.57a2.9 2.9 0 0 1 1.82 1.83l.58 1.77q.15.44.53.7m-.38-4.25-.36-.4A4.4 4.4 0 0 0 6.21 10l-1.6-.5 1.61-.53A4.4 4.4 0 0 0 8.95 6.2l.52-1.58.51 1.59a4.4 4.4 0 0 0 2.79 2.77l1.61.52-1.58.52a4.4 4.4 0 0 0-2.78 2.77l-.51 1.59-.52-1.59q-.25-.71-.7-1.3m8.04 9.3q-.29-.2-.4-.55l-.34-1a1.3 1.3 0 0 0-.82-.83l-.99-.32A1.15 1.15 0 0 1 13 17a1.1 1.1 0 0 1 .77-1.08l1-.33a1.3 1.3 0 0 0 .8-.82l.33-.99a1.14 1.14 0 0 1 2.16-.02l.33 1.01a1.3 1.3 0 0 0 .82.82l.99.32a1.14 1.14 0 0 1 .04 2.17l-1.01.33a1.3 1.3 0 0 0-.82.82l-.32.99a1.14 1.14 0 0 1-1.76.56M15.3 17a2.8 2.8 0 0 1 1.7 1.7 2.8 2.8 0 0 1 1.7-1.7 2.8 2.8 0 0 1-1.72-1.7A2.8 2.8 0 0 1 15.3 17"/></svg>Ask a larger model…</button></div>
+  <div class="card cause">
+    <div class="row"><span class="tag bad">Root cause · high confidence</span><div class="conf"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div><div class="spacer"></div><small style="color:var(--fg2)">Rule NET-001 · non-unicast storm</small></div>
+    <h2 style="margin:10px 0 6px">A multicast storm on the LAN is overloading Windows Filtering Platform</h2>
+    <div style="color:var(--fg2);max-width:900px">Every non-unicast packet is inspected by the firewall and the <span class="mono">vpnflt.sys</span> WFP callout. At 4,812 pkt/s this costs 31% of DPC time on CPU 0, which delays all network receive processing. The source is <b>off this PC</b>: 92% of the packets come from 192.168.1.61 (mDNS/SSDP).</div>
+  </div>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="card"><h3>DPC time by driver (trace)</h3>
+      <div class="bars" style="margin-top:8px">
+        <div class="b"><span>vpnflt.sys</span><div class="track"><i class="hot" style="width:78%"></i></div><span>31.2%</span></div>
+        <div class="b"><span>ndis.sys</span><div class="track"><i style="width:30%"></i></div><span>11.9%</span></div>
+        <div class="b"><span>tcpip.sys</span><div class="track"><i style="width:21%"></i></div><span>8.4%</span></div>
+        <div class="b"><span>rt640x64.sys</span><div class="track"><i style="width:12%"></i></div><span>4.6%</span></div>
+        <div class="b"><span>storport.sys</span><div class="track"><i style="width:3%"></i></div><span>1.1%</span></div>
+      </div></div>
+    <div class="card"><h3>Packet mix by source (trace)</h3>
+      <table style="margin-top:6px"><tr><th>Source</th><th>Type</th><th>pkt/s</th><th></th></tr>
+        <tr><td class="mono">192.168.1.61</td><td>Multicast mDNS/SSDP</td><td>4,427</td><td><span class="tag bad">Storm</span></td></tr>
+        <tr><td class="mono">192.168.1.1</td><td>Broadcast ARP</td><td>211</td><td><span class="tag ok">Normal</span></td></tr>
+        <tr><td class="mono">various</td><td>Unicast</td><td>1,903</td><td><span class="tag ok">Normal</span></td></tr></table></div>
+  </div>
+  <h2>Ruled out</h2>
+  <div class="grid g3">
+    <div class="card"><span class="tag ok">Ruled out</span><h3 style="margin-top:6px">NIC driver / offloads</h3><small style="color:var(--fg2)">rt640x64 DPC 4.6%, within normal range</small></div>
+    <div class="card"><span class="tag ok">Ruled out</span><h3 style="margin-top:6px">Hyper-V vSwitch</h3><small style="color:var(--fg2)">Not bound to this adapter</small></div>
+    <div class="card"><span class="tag warn">Contributing</span><h3 style="margin-top:6px">vpnflt.sys callout</h3><small style="color:var(--fg2)">Expensive per packet. Amplifies the storm but doesn't cause it.</small></div>
+  </div>
+  <div class="row" style="margin-top:20px"><div class="spacer"></div><a class="btn pri" href="#fix">Review fixes</a></div>
+</section>
+
+<!-- FIX -->
+<section class="screen" id="s-fix">
+  <h1>Fix &amp; verify</h1>
+  <div class="sub">One change at a time. Each fix backs up first, re-measures after the uptime gate, and can be reverted.</div>
+  <div class="info warn" style="margin-bottom:12px"><span class="ib"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M9.14 3.7a3.25 3.25 0 0 1 5.72 0l6.74 12.5a3.25 3.25 0 0 1-2.86 4.8H5.25a3.25 3.25 0 0 1-2.86-4.8zm4.4.72a1.75 1.75 0 0 0-3.08 0L3.7 16.92a1.75 1.75 0 0 0 1.54 2.58h13.5a1.75 1.75 0 0 0 1.53-2.58zM12 15a1 1 0 1 1 0 2 1 1 0 0 1 0-2m0-7.5c.41 0 .75.34.75.75v4.5a.75.75 0 0 1-1.5 0v-4.5c0-.41.34-.75.75-.75"/></svg></span><div><b>The root cause isn't on this PC</b>Device 192.168.1.61 is flooding the LAN. Fix it at the source: firmware update, or IGMP snooping/multicast filtering on the switch. The local fixes below only reduce the impact.</div></div>
+  <div class="setting"><div class="t"><b>Block inbound SSDP/mDNS from 192.168.1.61</b><small>Windows Firewall rule · backup: firewall export · revert: delete rule "Tracewright-001"</small></div><span class="tag acc">Applied 2:58 PM</span><button class="btn"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M4.75 2c.38 0 .7.28.74.65l.01.1v5.69l4.57-4.56a6.4 6.4 0 0 1 8.88-.18l.19.18a6.4 6.4 0 0 1 0 9.06l-8.85 8.84a.75.75 0 0 1-1.06-1.06l8.85-8.84a4.9 4.9 0 0 0-6.77-7.1l-.18.16L6.56 9.5h5.69c.38 0 .7.28.74.65l.01.1c0 .38-.28.7-.65.74l-.1.01h-7.5a.75.75 0 0 1-.74-.65l-.01-.1v-7.5c0-.41.34-.75.75-.75"/></svg>Revert</button></div>
+  <div class="setting"><div class="t"><b>Update vpnflt.sys 4.2.1 → 4.6.0</b><small>Vendor release notes: per-packet cost reduced · needs a reboot</small></div><span class="tag warn">Proposed</span><button class="btn pri">Apply…</button></div>
+  <div class="setting"><div class="t"><b>Disable SSDP Discovery service</b><small>Affects network device discovery on this PC</small></div><span class="tag" style="color:var(--fg3)">Not recommended</span><button class="btn">Details</button></div>
+  <h2>Verification · re-measured at 15 min after the change</h2>
+  <div class="grid g3">
+    <div class="card metric"><div class="l">DPC time · CPU 0</div><div class="ba"><div class="v bad">18.4%</div><span class="arrow">→</span><div class="v ok">2.1%</div></div></div>
+    <div class="card metric"><div class="l">TCP retransmits/s</div><div class="ba"><div class="v bad">37</div><span class="arrow">→</span><div class="v ok">3</div></div></div>
+    <div class="card metric"><div class="l">Teams jitter (ms)</div><div class="ba"><div class="v bad">84</div><span class="arrow">→</span><div class="v ok">9</div></div></div>
+  </div>
+  <div class="info ok" style="margin-top:12px"><span class="ib"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17m-1.25 9.94 4.47-4.47a.75.75 0 0 1 1.13.98l-.07.08-5 5a.75.75 0 0 1-.98.07l-.08-.07-2.5-2.5a.75.75 0 0 1 .98-1.13l.08.07zl4.47-4.47z"/></svg></span><div><b>Verified after a 15 min gate, not just after the change</b><span style="color:var(--fg2)">Left temporary: firewall rule Tracewright-001, 1 trace (412 MB) in C:\ProgramData\Tracewright\runs. </span><a href="#" style="color:var(--accent)">Clean up…</a></div></div>
+</section>
+
+<!-- INVENTORY -->
+<section class="screen" id="s-inv">
+  <h1>Drivers &amp; filters</h1>
+  <div class="sub">What sits in the I/O and network path on this PC. Hot-path cost comes from the last trace.</div>
+  <div class="row" style="margin-bottom:12px"><div class="combo">All layers<svg class="fi chev" fill="currentColor" viewBox="0 0 24 24"><path d="M4.22 8.47c.3-.3.77-.3 1.06 0L12 15.19l6.72-6.72a.75.75 0 1 1 1.06 1.06l-7.25 7.25c-.3.3-.77.3-1.06 0L4.22 9.53a.75.75 0 0 1 0-1.06"/></svg></div><div class="combo">All vendors<svg class="fi chev" fill="currentColor" viewBox="0 0 24 24"><path d="M4.22 8.47c.3-.3.77-.3 1.06 0L12 15.19l6.72-6.72a.75.75 0 1 1 1.06 1.06l-7.25 7.25c-.3.3-.77.3-1.06 0L4.22 9.53a.75.75 0 0 1 0-1.06"/></svg></div><div class="spacer"></div><div class="combo" style="min-width:240px"><svg class="fi" fill="currentColor" xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 24 24"><path d="M16.1 17.16a8 8 0 1 1 1.06-1.06l4.62 4.62a.75.75 0 1 1-1.06 1.06zM17.5 11a6.5 6.5 0 1 0-13 0 6.5 6.5 0 0 0 13 0"/></svg> Filter by name</div></div>
+  <div class="card" style="padding:4px 8px">
+  <table>
+    <tr><th>Driver</th><th>Layer</th><th>Altitude / binding</th><th>Vendor</th><th>Signed</th><th>Hot-path cost ↓</th></tr>
+    <tr><td class="mono">vpnflt.sys</td><td>WFP callout</td><td class="mono">FWPM_LAYER_INBOUND_IPPACKET_V4</td><td>ContosoVPN</td><td>✓</td><td><span class="tag bad">31.2% DPC</span></td></tr>
+    <tr><td class="mono">edrfilter.sys</td><td>FS minifilter</td><td class="mono">321410</td><td>Fabrikam EDR</td><td>✓</td><td><span class="tag warn">6.8% file I/O</span></td></tr>
+    <tr><td class="mono">dlpnet.sys</td><td>NDIS LWF</td><td class="mono">Ethernet · enabled</td><td>Northwind DLP</td><td>✓</td><td><span class="tag warn">3.9% DPC</span></td></tr>
+    <tr><td class="mono">WdFilter.sys</td><td>FS minifilter</td><td class="mono">328010</td><td>Microsoft</td><td>✓</td><td><span class="tag ok">0.9%</span></td></tr>
+    <tr><td class="mono">npcap.sys</td><td>NDIS LWF</td><td class="mono">Ethernet · enabled</td><td>Insecure.Com</td><td>✓</td><td><span class="tag ok">0.4%</span></td></tr>
+    <tr><td class="mono">oldav.sys</td><td>FS minifilter</td><td class="mono">320500</td><td>Legacy AV (uninstalled)</td><td>⚠ expired</td><td><span class="tag warn">Orphaned</span></td></tr>
+  </table></div>
+</section>
+
+<!-- SETTINGS -->
+<section class="screen" id="s-set">
+  <h1>Settings</h1><div class="sub">Privacy and behaviour</div>
+  <div class="setting"><div class="t">Local model<small>Runs on CPU. Smaller models use less RAM but reason less well.</small></div><div class="combo">Qwen2.5-3B · 2.9 GB<svg class="fi chev" fill="currentColor" viewBox="0 0 24 24"><path d="M4.22 8.47c.3-.3.77-.3 1.06 0L12 15.19l6.72-6.72a.75.75 0 1 1 1.06 1.06l-7.25 7.25c-.3.3-.77.3-1.06 0L4.22 9.53a.75.75 0 0 1 0-1.06"/></svg></div></div>
+  <div class="setting"><div class="t">Escalate to a larger model when inconclusive<small>Sends only the redacted evidence digest (~6 KB). Raw traces never leave this PC.</small></div><div class="combo">Ask every time<svg class="fi chev" fill="currentColor" viewBox="0 0 24 24"><path d="M4.22 8.47c.3-.3.77-.3 1.06 0L12 15.19l6.72-6.72a.75.75 0 1 1 1.06 1.06l-7.25 7.25c-.3.3-.77.3-1.06 0L4.22 9.53a.75.75 0 0 1 0-1.06"/></svg></div></div>
+  <div class="setting"><div class="t">Apply fixes<small>Each fix backs up first and has a one-click revert.</small></div><div class="combo">After I confirm<svg class="fi chev" fill="currentColor" viewBox="0 0 24 24"><path d="M4.22 8.47c.3-.3.77-.3 1.06 0L12 15.19l6.72-6.72a.75.75 0 1 1 1.06 1.06l-7.25 7.25c-.3.3-.77.3-1.06 0L4.22 9.53a.75.75 0 0 1 0-1.06"/></svg></div></div>
+  <div class="setting"><div class="t">Symbol source<small>Needed for function-level stacks</small></div><div class="combo">Microsoft symbol server<svg class="fi chev" fill="currentColor" viewBox="0 0 24 24"><path d="M4.22 8.47c.3-.3.77-.3 1.06 0L12 15.19l6.72-6.72a.75.75 0 1 1 1.06 1.06l-7.25 7.25c-.3.3-.77.3-1.06 0L4.22 9.53a.75.75 0 0 1 0-1.06"/></svg></div></div>
+  <div class="setting"><div class="t">Delete traces after report<small>Traces can be several GB</small></div><div class="toggle"></div></div>
+  <div class="setting"><div class="t">Read-only UniFi access<small>Lets Tracewright identify LAN-side sources on the switch</small></div><div class="toggle off"></div></div>
+</section>
+
+    </main>
+  </div>
+</div>
+<script>
+function show(){const h=(location.hash||'#home').slice(1).replace('-dark','');
+ document.body.classList.toggle('dark',location.hash.includes('-dark'));
+ document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id==='s-'+h));
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('sel',a.dataset.s===h));}
+window.addEventListener('hashchange',show);show();
+document.querySelectorAll('.sym').forEach(c=>c.onclick=()=>{document.querySelectorAll('.sym').forEach(x=>x.classList.remove('sel'));c.classList.add('sel')});
+</script>
+</body></html>

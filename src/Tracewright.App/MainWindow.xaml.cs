@@ -1,0 +1,446 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Tracewright.Core;
+using Tracewright.Core.Ai;
+using Tracewright.Core.Collectors;
+using Tracewright.Core.Engine;
+using Tracewright.Core.Model;
+using Tracewright.Core.Playbooks;
+using Tracewright.Core.Presentation;
+using Tracewright.Core.Report;
+using Tracewright.Core.Rules;
+using Tracewright.Core.Store;
+using Tracewright.Windows;
+
+namespace Tracewright.App;
+
+public partial class MainWindow : Window
+{
+    private readonly string contentDir = Path.Combine(AppContext.BaseDirectory, "content");
+    private readonly ObservableCollection<StepVm> steps = [];
+    private IReadOnlyList<Playbook> playbooks = [];
+    private CancellationTokenSource? cts;
+    private LiveMetrics? live;
+    private (ReportDocument Report, string RunDir)? shown;
+    private ListCollectionView? inventoryView;
+    private readonly DispatcherTimer progressTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private (StepVm Step, DateTime Started, TimeSpan Duration)? timedStep;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        // Fit the work area (taskbar excluded) so the title bar and footer are never off-screen on small displays.
+        var wa = SystemParameters.WorkArea;
+        Width = Math.Min(1200, wa.Width * 0.95);
+        Height = Math.Min(820, wa.Height * 0.95);
+        VersionText.Text = $"v{typeof(MainWindow).Assembly.GetName().Version?.ToString(3)} · MIT · local only";
+        Steps.ItemsSource = steps;
+        progressTimer.Tick += (_, _) =>
+        {
+            if (timedStep is not { } t) return;
+            t.Step.Progress = Math.Min(100, (DateTime.Now - t.Started).TotalMilliseconds / t.Duration.TotalMilliseconds * 100);
+        };
+        InventoryLayer.ItemsSource = new[] { "All layers" }.Concat(InventoryRows.Layers).ToArray();
+        InventoryLayer.SelectedIndex = 0;
+        Loaded += (_, _) => Init();
+    }
+
+    private void Init()
+    {
+        try
+        {
+            playbooks = PlaybookLoader.LoadAll(Path.Combine(contentDir, "playbooks"));
+            Symptoms.ItemsSource = playbooks;
+            Symptoms.SelectedIndex = 0;
+        }
+        catch (Exception ex) { ShowError(ex); }
+        RefreshUptime();
+        Navigate("Diagnose");
+        HandleArgs(Environment.GetCommandLineArgs().Skip(1).ToArray());
+    }
+
+    /// <summary>Optional: <c>Tracewright.exe --page inventory|history</c> or <c>--start network-slow [quick|standard]</c>
+    /// (desktop shortcuts, and scripted UI verification).</summary>
+    private async void HandleArgs(string[] args)
+    {
+        var i = Array.FindIndex(args, a => a.Equals("--page", StringComparison.OrdinalIgnoreCase));
+        if (i >= 0 && i + 1 < args.Length)
+        {
+            var page = args[i + 1].ToLowerInvariant() switch { "inventory" => "Inventory", "history" => "History", "findings" => "Findings", "ai" => "Ai", _ => "Diagnose" };
+            Navigate(page);
+        }
+        i = Array.FindIndex(args, a => a.Equals("--start", StringComparison.OrdinalIgnoreCase));
+        if (i >= 0 && i + 1 < args.Length && playbooks.FirstOrDefault(p => p.Id.Equals(args[i + 1], StringComparison.OrdinalIgnoreCase)) is { } pb)
+        {
+            var depth = i + 2 < args.Length && pb.Durations.ContainsKey(args[i + 2]) ? args[i + 2] : pb.Durations.Keys.First();
+            await RunAsync(pb, depth);
+        }
+    }
+
+    // ---------- navigation ----------
+    private void Navigate(string page)
+    {
+        foreach (ListBoxItem item in Nav.Items)
+            if ((string)item.Tag == page && !item.IsSelected) { item.IsSelected = true; return; }
+        DiagnosePage.Visibility = page == "Diagnose" ? Visibility.Visible : Visibility.Collapsed;
+        RunPage.Visibility = page == "Run" ? Visibility.Visible : Visibility.Collapsed;
+        FindingsPage.Visibility = page == "Findings" ? Visibility.Visible : Visibility.Collapsed;
+        InventoryPage.Visibility = page == "Inventory" ? Visibility.Visible : Visibility.Collapsed;
+        HistoryPage.Visibility = page == "History" ? Visibility.Visible : Visibility.Collapsed;
+        AiPage.Visibility = page == "Ai" ? Visibility.Visible : Visibility.Collapsed;
+        if (page == "Ai" && !aiLoaded) { aiLoaded = true; _ = LoadAiAsync(); }
+        if (page == "Inventory" && inventoryView is null) _ = LoadInventoryAsync();
+        if (page == "History") LoadHistory();
+        if (page == "Diagnose") RefreshUptime();
+    }
+
+    private void Nav_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Nav.SelectedItem is ListBoxItem item) Navigate((string)item.Tag);
+    }
+
+    // ---------- diagnose ----------
+    private void Symptoms_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Symptoms.SelectedItem is not Playbook p) return;
+        Depth.ItemsSource = p.Durations.Select(d => new DepthOption(d.Key, d.Value)).ToArray();
+        Depth.SelectedIndex = 0;
+    }
+
+    private void RefreshUptime()
+    {
+        double gate = 15;
+        try { gate = RuleThresholds.Load(Path.Combine(contentDir, "rules.yaml")).Gate.Minutes; } catch { }
+        var up = new WindowsUptimeProvider().Uptime;
+        if (up.TotalMinutes < gate)
+        {
+            UptimeIcon.Text = "\uE7BA";
+            UptimeIcon.Foreground = (Brush)FindResource("WarnBrush");
+            UptimeTitle.Text = $"This PC started or woke up {Minutes(up)} ago";
+            UptimeText.Text = $"Many network problems hide for a while after a restart. You can run now, but results are more reliable after {gate:0} minutes. Tracewright runs locally and changes nothing.";
+        }
+        else
+        {
+            UptimeIcon.Text = "\uEA18";
+            UptimeIcon.Foreground = (Brush)FindResource("AccentBrush");
+            UptimeTitle.Text = "Runs locally";
+            UptimeText.Text = $"Evidence stays on this PC and nothing is changed. Up for {FormatSpan(up)}, so results are reliable.";
+        }
+    }
+
+    private async void Start_Click(object sender, RoutedEventArgs e)
+    {
+        if (Symptoms.SelectedItem is not Playbook p || Depth.SelectedItem is not DepthOption d) return;
+        await RunAsync(p, d.Key);
+    }
+
+    private async void RunAgain_Click(object sender, RoutedEventArgs e)
+    {
+        var p = playbooks.FirstOrDefault(x => x.Id == shown?.Report.Symptom) ?? playbooks.FirstOrDefault();
+        if (p is null) return;
+        await RunAsync(p, shown?.Report.Depth is { } depth && p.Durations.ContainsKey(depth) ? depth : p.Durations.Keys.First());
+    }
+
+    private async Task RunAsync(Playbook p, string depth)
+    {
+        if (cts is not null) { Navigate("Run"); return; }
+        cts = new CancellationTokenSource();
+        steps.Clear();
+        live = null;
+        TileNonUnicast.Text = TileCpu.Text = TileRetrans.Text = "–";
+        Spark.Points = new PointCollection();
+        RunTitle.Text = $"Investigating: {p.Title}";
+        RunSubtitle.Text = $"Started {DateTime.Now:t} · {Environment.MachineName} · nothing on this PC is changed";
+        StartButton.IsEnabled = RunAgainButton.IsEnabled = false;
+        CancelButton.Visibility = Visibility.Visible;
+        Navigate("Run");
+        progressTimer.Start();
+
+        var progress = new Progress<RunEvent>(OnRunEvent);
+        var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
+            new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
+            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")));
+        try
+        {
+            var token = cts.Token;
+            var result = await Task.Run(() => orchestrator.RunAsync(new DiagnoseRequest(p.Id, depth), progress, token));
+            ShowReport(result.Report, result.RunDir);
+            Navigate("Findings");
+        }
+        catch (OperationCanceledException)
+        {
+            RunSubtitle.Text = "Cancelled. Nothing was saved.";
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+            Navigate("Findings");
+        }
+        finally
+        {
+            progressTimer.Stop();
+            timedStep = null;
+            cts.Dispose();
+            cts = null;
+            StartButton.IsEnabled = RunAgainButton.IsEnabled = true;
+            CancelButton.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => cts?.Cancel();
+
+    private void OnRunEvent(RunEvent e)
+    {
+        switch (e.Kind)
+        {
+            case RunEventKind.StepStart:
+                var running = new StepVm { Glyph = "\uE895", GlyphBrush = (Brush)FindResource("AccentBrush"), Text = e.Message + "…" };
+                steps.Add(running);
+                var duration = ParseSeconds(e.Message);
+                if (duration is { } dur) { running.ProgressVisibility = Visibility.Visible; timedStep = (running, DateTime.Now, dur); }
+                break;
+            case RunEventKind.StepEnd:
+                var step = steps.LastOrDefault(s => s.Glyph == "\uE895") ?? new StepVm();
+                if (!steps.Contains(step)) steps.Add(step);
+                step.Glyph = e.Warning ? "\uE7BA" : "\uE73E";
+                step.GlyphBrush = (Brush)FindResource(e.Warning ? "WarnBrush" : "GoodBrush");
+                step.Text = e.Message;
+                step.Elapsed = e.Elapsed is { } t && t > TimeSpan.Zero ? FormatSpan(t) : "";
+                step.ProgressVisibility = Visibility.Collapsed;
+                if (timedStep?.Step == step) timedStep = null;
+                if (e.Data is InventorySnapshot inv) live = new LiveMetrics(inv.Adapters);
+                break;
+            case RunEventKind.Tick when e.Data is SampleTick tick && live is not null:
+                live.Add(tick);
+                TileNonUnicast.Text = live.NonUnicastPps.ToString("#,0", CultureInfo.CurrentCulture);
+                TileNonUnicast.Foreground = live.NonUnicastPps > 1000 ? (Brush)FindResource("BadBrush") : TileCpu.Foreground;
+                TileCpu.Text = $"{live.WorstCpuInterruptPercent:0.0} %";
+                TileRetrans.Text = live.RetransmitsPerSec.ToString("#,0", CultureInfo.CurrentCulture);
+                DrawSpark(live.NonUnicastHistory);
+                break;
+        }
+    }
+
+    private void DrawSpark(IReadOnlyCollection<double> values)
+    {
+        if (values.Count < 2 || SparkHost.ActualWidth <= 0) return;
+        // Pixel coordinates (no Stretch, which would rescale to min..max and turn a steady value into a full block).
+        // Zero baseline, headroom above the peak, and never scaled below the 1,000 pkt/s threshold.
+        double w = SparkHost.ActualWidth, h = SparkHost.ActualHeight, max = Math.Max(values.Max() * 1.25, 1250);
+        var step = w / (LiveMetrics.HistoryLength - 1);
+        var pts = new PointCollection(values.Select((v, i) => new Point(i * step, h - v / max * h)))
+        {
+            new Point((values.Count - 1) * step, h), new Point(0, h),
+        };
+        Spark.Points = pts;
+    }
+
+    // ---------- findings ----------
+    private void ShowReport(ReportDocument r, string runDir)
+    {
+        shown = (r, runDir);
+        var v = Verdict.From(r.ExitCode);
+        VerdictBanner.Visibility = Visibility.Visible;
+        VerdictBanner.Background = ToneBrush(v.Tone);
+        VerdictTitle.Text = v.Title;
+        VerdictDetail.Text = v.Detail;
+        var title = playbooks.FirstOrDefault(p => p.Id == r.Symptom)?.Title ?? r.Symptom;
+        FindingsMeta.Text = $"{title} · {RunId.ToLocalTime(r.RunId):g} · {CultureInfo.CurrentCulture.TextInfo.ToTitleCase(r.Depth)} · run {r.RunId}";
+        // The verdict banner already says "too soon" for exit 40; the note is for capped findings.
+        GateNote.Visibility = r.Machine.PreGate && r.ExitCode != ExitCodes.GateNotMet ? Visibility.Visible : Visibility.Collapsed;
+        GateNoteText.Text = $"This ran {Minutes(TimeSpan.FromMinutes(r.Machine.UptimeMinutes))} after the PC started or woke up, so confidence is capped. Run again after {r.Machine.GateMinutes:0} minutes to confirm.";
+        FindingCards.ItemsSource = r.Findings.Select(f => new FindingVm(f, ToneBrush(f.Kind == FindingKind.Cause ? Tone.Bad : Tone.Warn))).ToArray();
+        GapsList.ItemsSource = r.Gaps;
+        if (r.Ai is { Unavailable: null } ai)
+        {
+            AiRunCard.Visibility = Visibility.Visible;
+            AiRunTitle.Text = ai.Workloads.Count == 0 ? "AI workloads during this run: none found"
+                : $"AI workloads during this run: {ai.Workloads.Count} · CPU {ai.TotalCpuPercent:0.#}% of the PC · {Size(ai.TotalMemoryUsedBytes)} RAM";
+            AiRunList.ItemsSource = ai.Workloads.Take(6).Select(w => $"{w.App} ({AiKinds.Label(w.Kind)}): CPU {w.CpuPercent:0.#}%, {Size(w.MemoryBytes)}" +
+                (w.AcceleratorPercent > 0 ? $", GPU/NPU {w.AcceleratorPercent:0.#}%" : "") + (w.CloudServices.Count > 0 ? $", talks to {string.Join(", ", w.CloudServices)}" : "")).ToArray();
+        }
+        else AiRunCard.Visibility = Visibility.Collapsed;
+        GapsCard.Visibility = r.Gaps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        OpenFolderButton.Visibility = CopyJsonButton.Visibility = Visibility.Visible;
+    }
+
+    private void ShowError(Exception ex)
+    {
+        shown = null;
+        var v = Verdict.From(ExitCodes.ForException(ex));
+        VerdictBanner.Visibility = Visibility.Visible;
+        VerdictBanner.Background = ToneBrush(v.Tone);
+        VerdictTitle.Text = v.Title;
+        VerdictDetail.Text = $"{v.Detail}\n{ex.Message}";
+        FindingsMeta.Text = "";
+        GateNote.Visibility = Visibility.Collapsed;
+        FindingCards.ItemsSource = null;
+        GapsCard.Visibility = Visibility.Collapsed;
+        AiRunCard.Visibility = Visibility.Collapsed;
+        OpenFolderButton.Visibility = CopyJsonButton.Visibility = Visibility.Collapsed;
+    }
+
+    private void OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (shown is { } s && Directory.Exists(s.RunDir))
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"\"{s.RunDir}\"") { UseShellExecute = false });
+    }
+
+    private void CopyJson_Click(object sender, RoutedEventArgs e)
+    {
+        if (shown is { } s) Clipboard.SetText(JsonSerializer.Serialize(s.Report, TracewrightJson.Options));
+    }
+
+    // ---------- inventory ----------
+    private async Task LoadInventoryAsync()
+    {
+        InventoryMeta.Text = "Reading drivers, minifilters and network filters…";
+        InventoryGrid.ItemsSource = null;
+        try
+        {
+            var snap = await Task.Run(() => new WindowsInventoryCollector().CollectAsync(CancellationToken.None));
+            var rows = InventoryRows.From(snap);
+            inventoryView = new ListCollectionView(rows.ToList()) { Filter = InventoryFilter };
+            InventoryGrid.ItemsSource = inventoryView;
+            InventoryMeta.Text = $"{snap.Drivers.Count} running drivers ({snap.Drivers.Count(d => d.ThirdParty)} third-party) · " +
+                $"{snap.MiniFilters.Count} minifilters · {snap.Lwfs.Count} network filters · {snap.Adapters.Count} adapters. Click a column header to sort." +
+                (snap.Unavailable.Count > 0 ? $"  Unavailable: {string.Join(", ", snap.Unavailable.Keys)}" : "");
+        }
+        catch (Exception ex) { InventoryMeta.Text = "Couldn't read the inventory: " + ex.Message; }
+    }
+
+    private bool InventoryFilter(object o)
+    {
+        if (o is not InventoryRow r) return false;
+        if (ThirdPartyOnly.IsChecked == true && !r.ThirdParty) return false;
+        if (InventoryLayer.SelectedIndex > 0 && r.Layer != (string)InventoryLayer.SelectedItem) return false;
+        var q = InventorySearch.Text.Trim();
+        return q.Length == 0 || new[] { r.Name, r.Vendor, r.Detail, r.Version }.Any(s => s.Contains(q, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void InventoryFilter_Changed(object sender, RoutedEventArgs e)
+    {
+        InventorySearchHint.Visibility = InventorySearch.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        inventoryView?.Refresh();
+    }
+    private void InventoryRefresh_Click(object sender, RoutedEventArgs e) => _ = LoadInventoryAsync();
+
+    // ---------- AI workloads ----------
+    private bool aiLoaded;
+
+    private async Task LoadAiAsync()
+    {
+        AiRefreshButton.IsEnabled = false;
+        AiMeta.Text = "Measuring AI apps and agents for 10 seconds…";
+        try
+        {
+            var snap = await Task.Run(() => new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml"))
+                .CollectAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
+            if (snap.Unavailable is { } why) { AiMeta.Text = "Couldn't measure AI workloads: " + why; return; }
+            AiCount.Text = snap.Workloads.Count.ToString(CultureInfo.CurrentCulture);
+            AiCpu.Text = $"{snap.TotalCpuPercent:0.#} %";
+            AiRam.Text = Size(snap.TotalMemoryUsedBytes);
+            AiGpu.Text = snap.Workloads.Count == 0 ? "–" : $"{snap.Workloads.Max(w => w.AcceleratorPercent):0.#} %";
+            AiGrid.ItemsSource = snap.Workloads.Select(w => new AiRow(w)).ToArray();
+            AiMeta.Text = snap.Workloads.Count == 0
+                ? "No AI apps, agents or local models found running right now."
+                : $"Measured over {snap.WindowSeconds:0} s at {DateTime.Now:t}. CPU % is a share of the whole PC ({snap.LogicalCpus} logical processors), like Task Manager.";
+        }
+        catch (Exception ex) { AiMeta.Text = "Couldn't measure AI workloads: " + ex.Message; }
+        finally { AiRefreshButton.IsEnabled = true; }
+    }
+
+    private void AiRefresh_Click(object sender, RoutedEventArgs e) => _ = LoadAiAsync();
+
+    // ---------- history ----------
+    private void LoadHistory()
+    {
+        var runs = RunHistory.Load(RunStore.DefaultRoot);
+        HistoryGrid.ItemsSource = runs.Select(r => new HistoryRow(r, r.When,
+            playbooks.FirstOrDefault(p => p.Id == r.Report.Symptom)?.Title ?? r.Report.Symptom,
+            Verdict.From(r.Report.ExitCode).Title,
+            r.Report.Findings.Count == 0 ? "–" : string.Join("; ", r.Report.Findings.Select(f => RuleExplanations.For(f.RuleId).Headline)))).ToArray();
+        HistoryMeta.Text = runs.Count == 0 ? "No investigations yet." : $"{runs.Count} past investigation(s) on this PC. Double-click one to open its findings.";
+    }
+
+    private void History_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (HistoryGrid.SelectedItem is not HistoryRow h) return;
+        ShowReport(h.Run.Report, h.Run.RunDir);
+        Navigate("Findings");
+    }
+
+    // ---------- helpers ----------
+    private Brush ToneBrush(Tone t) => (Brush)FindResource(t switch { Tone.Good => "GoodBrush", Tone.Warn => "WarnBrush", _ => "BadBrush" });
+
+    private static TimeSpan? ParseSeconds(string message)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(message, @"(\d+)s\b");
+        return m.Success ? TimeSpan.FromSeconds(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)) : null;
+    }
+
+    private static string Size(long bytes) => bytes >= 1L << 30 ? $"{bytes / 1073741824.0:0.0} GB" : $"{bytes / 1048576.0:#,0} MB";
+
+    private static string Minutes(TimeSpan t) => (int)t.TotalMinutes == 1 ? "1 minute" : $"{(int)t.TotalMinutes} minutes";
+
+    private static string FormatSpan(TimeSpan t) => t.TotalDays >= 1 ? $"{(int)t.TotalDays} d {t.Hours} h" :
+        t.TotalHours >= 1 ? $"{(int)t.TotalHours} h {t.Minutes} min" : t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes} min {t.Seconds:00} s" : $"{t.TotalSeconds:0.0} s";
+}
+
+public sealed record DepthOption(string Key, TimeSpan Duration)
+{
+    public override string ToString() => $"{CultureInfo.CurrentCulture.TextInfo.ToTitleCase(Key)} · about {Math.Ceiling(Duration.TotalMinutes):0} min";
+}
+
+public sealed class AiRow(AiWorkload w)
+{
+    public string App { get; } = w.App;
+    public string Kind { get; } = AiKinds.Label(w.Kind);
+    public double Cpu { get; } = w.CpuPercent;
+    public double MemoryMb { get; } = w.MemoryBytes / 1048576.0;
+    public double Accelerator { get; } = w.AcceleratorPercent;
+    public double GpuMemoryMb { get; } = w.GpuMemoryBytes / 1048576.0;
+    public string Cloud { get; } = w.CloudServices.Count == 0 ? "–" : string.Join(", ", w.CloudServices);
+    public IReadOnlyList<string> Evidence { get; } = w.Evidence;
+    public string Pids { get; } = "Process IDs: " + string.Join(", ", w.Pids);
+}
+
+public sealed record HistoryRow(PastRun Run, DateTime When, string Symptom, string Result, string Findings);
+
+public sealed class FindingVm(Finding f, Brush tone)
+{
+    private readonly Explanation x = RuleExplanations.For(f.RuleId);
+    public Brush ToneBrush { get; } = tone;
+    public string KindLabel { get; } = f.Kind switch { FindingKind.Cause => "ROOT CAUSE", FindingKind.Contributing => "CONTRIBUTING", _ => "RULED OUT" };
+    public string ConfidenceLabel { get; } = $"Confidence {f.Confidence} of 5 · rule {f.RuleId}";
+    public string Headline => x.Headline;
+    public string WhatItMeans => x.WhatItMeans;
+    public IReadOnlyList<string> WhatToDo => x.WhatToDo;
+    public IReadOnlyList<string> Evidence { get; } = f.Evidence.Select(i =>
+        $"{i.Metric.Split('\\').LastOrDefault(s => s.Length > 0)}: {i.Value:#,0.##} (threshold {i.Threshold:#,0.##}) · {i.Source}").ToArray();
+}
+
+public sealed class StepVm : INotifyPropertyChanged
+{
+    private string glyph = "", text = "", elapsed = "";
+    private Brush glyphBrush = Brushes.Gray;
+    private double progress;
+    private Visibility progressVisibility = Visibility.Collapsed;
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void Set<T>(ref T field, T value, string name) { field = value; PropertyChanged?.Invoke(this, new(name)); }
+    public string Glyph { get => glyph; set => Set(ref glyph, value, nameof(Glyph)); }
+    public Brush GlyphBrush { get => glyphBrush; set => Set(ref glyphBrush, value, nameof(GlyphBrush)); }
+    public string Text { get => text; set => Set(ref text, value, nameof(Text)); }
+    public string Elapsed { get => elapsed; set => Set(ref elapsed, value, nameof(Elapsed)); }
+    public double Progress { get => progress; set => Set(ref progress, value, nameof(Progress)); }
+    public Visibility ProgressVisibility { get => progressVisibility; set => Set(ref progressVisibility, value, nameof(ProgressVisibility)); }
+}
