@@ -18,6 +18,7 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
         var pktEtl = Path.Combine(dir, "packets.etl");
         var pcap = Path.Combine(dir, "packets.pcapng");
         bool wprOn = false, pktOn = false, wprStopped = false, pktStopped = false;
+        var pktClock = new System.Diagnostics.Stopwatch();
         try
         {
             var drive = new DriveInfo(Path.GetPathRoot(dir)!);
@@ -37,12 +38,13 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
             {
                 await Run("pktmon.exe", $"start --capture --comp nics --pkt-size {PktSizeBytes} --file-name \"{pktEtl}\" --file-size {PktFileMb}", ct);
                 pktOn = true;
+                pktClock.Start();
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { notes.Add("pktmon could not start: " + ex.Message); }
 
             await Task.Delay(window, ct);
 
-            if (pktOn) { await Run("pktmon.exe", "stop", CancellationToken.None); pktStopped = true; }
+            if (pktOn) { await Run("pktmon.exe", "stop", CancellationToken.None); pktClock.Stop(); pktStopped = true; }
             if (wprOn) { await Run("wpr.exe", $"-stop \"{etl}\"", CancellationToken.None, timeoutMs: 600_000); wprStopped = true; }
 
             DpcIsrDigest? dpc = null;
@@ -57,7 +59,9 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
                     using var fs = File.OpenRead(pcap);
                     var localMacs = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
                         .Select(n => n.GetPhysicalAddress().ToString()).Where(m => m.Length == 12);
-                    packets = PacketDigest.FromFrames(PcapngReader.ReadFrames(fs), window.TotalSeconds, localMacs);
+                    // Rates use the time pktmon actually captured (start/stop take seconds), not the nominal window:
+                    // on the VM the nominal window under-reported a 5000 pkt/s flood as 4438 pkt/s.
+                    packets = PacketDigest.FromFrames(PcapngReader.ReadFrames(fs), Math.Round(pktClock.Elapsed.TotalSeconds, 1), localMacs);
                 }
                 catch (Exception ex) { notes.Add("packet trace could not be read: " + ex.Message); }
             if (dpc is not null) notes.AddRange(dpc.Notes);
