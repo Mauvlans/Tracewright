@@ -55,7 +55,9 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
                 {
                     await Run("pktmon.exe", $"etl2pcap \"{pktEtl}\" --out \"{pcap}\"", CancellationToken.None, timeoutMs: 600_000);
                     using var fs = File.OpenRead(pcap);
-                    packets = PacketDigest.FromFrames(PcapngReader.ReadFrames(fs), window.TotalSeconds);
+                    var localMacs = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                        .Select(n => n.GetPhysicalAddress().ToString()).Where(m => m.Length == 12);
+                    packets = PacketDigest.FromFrames(PcapngReader.ReadFrames(fs), window.TotalSeconds, localMacs);
                 }
                 catch (Exception ex) { notes.Add("packet trace could not be read: " + ex.Message); }
             if (dpc is not null) notes.AddRange(dpc.Notes);
