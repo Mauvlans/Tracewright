@@ -168,10 +168,11 @@ public partial class MainWindow : Window
         var progress = new Progress<RunEvent>(OnRunEvent);
         var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
             new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
-            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")));
+            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir));
         try
         {
             var token = cts.Token;
+            await WindowsTraceCollector.CleanupOrphansAsync(token);
             var result = await Task.Run(() => orchestrator.RunAsync(new DiagnoseRequest(p.Id, depth), progress, token));
             ShowReport(result.Report, result.RunDir);
             Navigate("Findings");

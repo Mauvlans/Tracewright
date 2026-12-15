@@ -45,9 +45,10 @@ inventory.SetHandler(async ctx =>
 
 // tw diagnose
 var symptom = new Option<string>("--symptom", "Symptom / playbook id (see: tw playbooks list).") { IsRequired = true };
-var depth = new Option<string>("--depth", () => "quick", "quick | standard").FromAmong("quick", "standard");
+var depth = new Option<string>("--depth", () => "quick", "quick (counters only) | standard (adds a kernel + packet trace)").FromAmong("quick", "standard");
+var keepTrace = new Option<bool>("--keep-trace", "Keep the raw trace files (kernel.etl, packets.etl, packets.pcapng) in the run folder.");
 var diagnose = new Command("diagnose", "Collect evidence for a symptom and report root cause. Never changes the system.")
-    { symptom, depth, json, nonInteractive };
+    { symptom, depth, json, nonInteractive, keepTrace };
 diagnose.SetHandler(async ctx =>
 {
     if (!RequireAdmin(ctx)) return;
@@ -56,7 +57,8 @@ diagnose.SetHandler(async ctx =>
     var logAnsi = !asJson && ansi; // --json: plain progress on stderr (VT was only negotiated for stdout)
     var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
         new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
-        new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")));
+        new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir));
+    await WindowsTraceCollector.CleanupOrphansAsync(ctx.GetCancellationToken());
     var sep = logAnsi ? "  ·  " : "  |  ";
     log.WriteLine($"Tracewright {typeof(DiagnoseOrchestrator).Assembly.GetName().Version?.ToString(3)}{sep}{Environment.MachineName}{sep}admin {(logAnsi ? "✓" : "ok")}");
     log.WriteLine();
@@ -69,7 +71,8 @@ diagnose.SetHandler(async ctx =>
     try
     {
         var result = await orchestrator.RunAsync(
-            new DiagnoseRequest(ctx.ParseResult.GetValueForOption(symptom)!, ctx.ParseResult.GetValueForOption(depth)!),
+            new DiagnoseRequest(ctx.ParseResult.GetValueForOption(symptom)!, ctx.ParseResult.GetValueForOption(depth)!,
+                ctx.ParseResult.GetValueForOption(keepTrace)),
             progress, ctx.GetCancellationToken());
         if (asJson) Console.Out.WriteLine(JsonSerializer.Serialize(result.Report, TracewrightJson.Options));
         else Console.Out.Write(TextRenderer.RenderSummary(result.Report, ansi));
@@ -80,6 +83,68 @@ diagnose.SetHandler(async ctx =>
     {
         // CaptureFailedException → 50; everything else (bad content, bad args, IO) → 1. --json always gets a document.
         Console.Error.WriteLine(ex is CaptureFailedException ? $"Capture failed: {ex.Message}" : $"Error: {ex.Message}");
+        if (asJson) Console.Out.WriteLine(ErrorDocument.Serialize(ex));
+        ctx.ExitCode = ExitCodes.ForException(ex);
+    }
+});
+
+// tw analyze
+var runArg = new Argument<string?>("run", () => null, "A run folder (re-evaluates its evidence.json with the current rules).");
+var etlOpt = new Option<string?>("--etl", "Digest a WPR kernel trace (DPC/ISR) captured elsewhere.");
+var pcapOpt = new Option<string?>("--pcapng", "Digest a packet capture (pcapng, e.g. from pktmon etl2pcap).");
+var windowOpt = new Option<double>("--seconds", () => 0, "Capture length for --pcapng rates (default: from the ETL, else 60).");
+var analyze = new Command("analyze", "Run the rules on saved evidence or on trace files captured elsewhere.") { runArg, etlOpt, pcapOpt, windowOpt, json };
+analyze.SetHandler(ctx =>
+{
+    var asJson = ctx.ParseResult.GetValueForOption(json);
+    try
+    {
+        var thresholds = RuleThresholds.Load(Path.Combine(contentDir, "rules.yaml"));
+        var playbook = PlaybookLoader.Load(Path.Combine(contentDir, "playbooks", "network-slow.yaml"));
+        Evidence evidence;
+        if (ctx.ParseResult.GetValueForArgument(runArg) is { } run)
+            evidence = JsonSerializer.Deserialize<Evidence>(File.ReadAllText(Path.Combine(run, "evidence.json")), TracewrightJson.Options)
+                ?? throw new InvalidDataException("evidence.json is empty.");
+        else
+        {
+            var etl = ctx.ParseResult.GetValueForOption(etlOpt);
+            var pcap = ctx.ParseResult.GetValueForOption(pcapOpt);
+            if (etl is null && pcap is null) throw new ArgumentException("Give a run folder, --etl, or --pcapng.");
+            var dpc = etl is null ? null : EtlDpcIsrReader.Read(etl);
+            var secs = ctx.ParseResult.GetValueForOption(windowOpt) is > 0 and var s ? s : dpc?.WindowSeconds ?? 60;
+            Tracewright.Core.Trace.PacketDigest? packets = null;
+            if (pcap is not null) { using var fs = File.OpenRead(pcap); packets = Tracewright.Core.Trace.PacketDigest.FromFrames(Tracewright.Core.Trace.PcapngReader.ReadFrames(fs), secs); }
+            evidence = new Evidence("2", DateTimeOffset.Now, TimeSpan.FromDays(1), false, [],
+                new InventorySnapshot([], [], [], [], new Dictionary<string, string>()), [], null,
+                new Tracewright.Core.Trace.TraceDigest(secs, dpc, packets, dpc?.Notes ?? []));
+        }
+        var findings = RuleCatalog.CreateEngine().Run(evidence, playbook, thresholds);
+        var exit = ExitCodes.From(findings, evidence.PreGate, evidence.Gaps is { Count: > 0 });
+        if (asJson) Console.Out.WriteLine(JsonSerializer.Serialize(new { exitCode = exit, findings, trace = evidence.Trace }, TracewrightJson.Options));
+        else
+        {
+            if (evidence.Trace?.DpcIsr is { } d)
+            {
+                Console.WriteLine($"DPC/ISR over {d.WindowSeconds:0} s, {d.LogicalCpus} CPUs (busiest CPU {d.TotalDpcIsrPercentWorstCpu:0.##}% in DPC/ISR):");
+                foreach (var x in d.Drivers) Console.WriteLine($"  {x.Module,-28} CPU {x.WorstCpu,-3} {x.WorstCpuPercent,6:0.##}%  machine {x.MachinePercent,5:0.##}%  DPC {x.DpcMs,9:0.#} ms  ISR {x.IsrMs,8:0.#} ms  longest {x.LongestUs,7:0} us");
+            }
+            if (evidence.Trace?.Packets is { } pk)
+            {
+                Console.WriteLine($"Packets: {pk.NonUnicastPps:0.#} non-unicast/s, {pk.UnicastPps:0.#} unicast/s over {pk.WindowSeconds:0} s");
+                foreach (var x in pk.Sources) Console.WriteLine($"  {x.Source,-40} {x.Protocol,-14} {x.Pps,8:0.#}/s  {x.SharePercent,5:0.#}%");
+            }
+            foreach (var f in findings)
+            {
+                Console.WriteLine($"{f.RuleId}  {f.Title}  [{f.Kind}, confidence {f.Confidence}]");
+                foreach (var i in f.Evidence) Console.WriteLine($"    {i.Metric}: {i.Value:0.##} (threshold {i.Threshold:0.##}) - {i.Source}");
+            }
+            if (findings.Count == 0) Console.WriteLine("No findings.");
+        }
+        ctx.ExitCode = exit;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Error: {ex.Message}");
         if (asJson) Console.Out.WriteLine(ErrorDocument.Serialize(ex));
         ctx.ExitCode = ExitCodes.ForException(ex);
     }
@@ -121,7 +186,7 @@ playbooksList.SetHandler(() =>
 });
 var playbooks = new Command("playbooks", "Symptom playbooks.") { playbooksList };
 
-var root = new RootCommand("Tracewright: symptom-to-root-cause troubleshooting for Windows.") { inventory, diagnose, aiCmd, playbooks };
+var root = new RootCommand("Tracewright: symptom-to-root-cause troubleshooting for Windows.") { inventory, diagnose, analyze, aiCmd, playbooks };
 try { return await root.InvokeAsync(args); }
 finally { if (ansi) Console.OutputEncoding = previousEncoding; }
 

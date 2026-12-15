@@ -1,0 +1,100 @@
+using Tracewright.Core.Trace;
+
+namespace Tracewright.Windows;
+
+/// <summary>WPR (DPC/ISR) + pktmon (packet headers) over the same window, then digest and delete the raw files.
+/// Both sessions are always stopped/cancelled in finally, including on cancellation.</summary>
+public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
+{
+    private const int PktSizeBytes = 128;   // Ethernet + IP + UDP/TCP headers; payload is truncated away
+    private const int PktFileMb = 256;
+
+    public async Task<TraceDigest> CaptureAsync(TimeSpan window, string? keepRawIn, CancellationToken ct)
+    {
+        var notes = new List<string>();
+        var dir = Path.Combine(Path.GetTempPath(), "tracewright-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        var etl = Path.Combine(dir, "kernel.etl");
+        var pktEtl = Path.Combine(dir, "packets.etl");
+        var pcap = Path.Combine(dir, "packets.pcapng");
+        bool wprOn = false, pktOn = false, wprStopped = false, pktStopped = false;
+        try
+        {
+            var drive = new DriveInfo(Path.GetPathRoot(dir)!);
+            if (drive.AvailableFreeSpace < 2L * 1024 * 1024 * 1024)
+                return new TraceDigest(window.TotalSeconds, null, null, [$"less than 2 GB free on {drive.Name}"]);
+
+            var wprStatus = await Run("wpr.exe", "-status", ct, ok: [0, 1]);
+            if (!wprStatus.Contains("not recording", StringComparison.OrdinalIgnoreCase))
+                notes.Add("another WPR recording is active; DPC/ISR trace skipped");
+            else
+            {
+                var profile = Path.Combine(contentDir, "wprp", "tracewright.wprp");
+                await Run("wpr.exe", $"-start \"{profile}!Tracewright\" -filemode", ct);
+                wprOn = true;
+            }
+            try
+            {
+                await Run("pktmon.exe", $"start --capture --comp nics --pkt-size {PktSizeBytes} --file-name \"{pktEtl}\" --file-size {PktFileMb}", ct);
+                pktOn = true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { notes.Add("pktmon could not start: " + ex.Message); }
+
+            await Task.Delay(window, ct);
+
+            if (pktOn) { await Run("pktmon.exe", "stop", CancellationToken.None); pktStopped = true; }
+            if (wprOn) { await Run("wpr.exe", $"-stop \"{etl}\"", CancellationToken.None, timeoutMs: 600_000); wprStopped = true; }
+
+            DpcIsrDigest? dpc = null;
+            PacketDigest? packets = null;
+            if (wprStopped)
+                try { dpc = EtlDpcIsrReader.Read(etl); }
+                catch (Exception ex) { notes.Add("kernel trace could not be read: " + ex.Message); }
+            if (pktStopped)
+                try
+                {
+                    await Run("pktmon.exe", $"etl2pcap \"{pktEtl}\" --out \"{pcap}\"", CancellationToken.None, timeoutMs: 600_000);
+                    using var fs = File.OpenRead(pcap);
+                    packets = PacketDigest.FromFrames(PcapngReader.ReadFrames(fs), window.TotalSeconds);
+                }
+                catch (Exception ex) { notes.Add("packet trace could not be read: " + ex.Message); }
+            if (dpc is not null) notes.AddRange(dpc.Notes);
+            if (keepRawIn is not null)
+                foreach (var f in new[] { etl, pktEtl, pcap }.Where(File.Exists))
+                    File.Move(f, Path.Combine(keepRawIn, Path.GetFileName(f)), overwrite: true);
+            return new TraceDigest(window.TotalSeconds, dpc, packets, notes);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            notes.Add("trace capture failed: " + ex.Message);
+            return new TraceDigest(window.TotalSeconds, null, null, notes);
+        }
+        finally
+        {
+            if (pktOn && !pktStopped) try { await Run("pktmon.exe", "stop", CancellationToken.None); } catch { }
+            if (wprOn && !wprStopped) try { await Run("wpr.exe", "-cancel", CancellationToken.None); } catch { }
+            try { Directory.Delete(dir, recursive: true); } catch { }
+        }
+    }
+
+    /// <summary>Stops sessions a crashed Tracewright left behind. Only touches pktmon if it is capturing to our temp folders.</summary>
+    public static async Task CleanupOrphansAsync(CancellationToken ct)
+    {
+        try
+        {
+            var status = await Run("pktmon.exe", "status", ct, ok: [0, 1]);
+            if (status.Contains("tracewright-", StringComparison.OrdinalIgnoreCase)) await Run("pktmon.exe", "stop", ct, ok: [0, 1]);
+        }
+        catch { }
+    }
+
+    private static async Task<string> Run(string exe, string args, CancellationToken ct, int[]? ok = null, int timeoutMs = 60_000)
+    {
+        var path = Path.Combine(Environment.SystemDirectory, exe);
+        var (code, output) = await ProcessRunner.RunWithExitCodeAsync(path, args, ct, timeoutMs);
+        if (!(ok ?? [0]).Contains(code))
+            throw new InvalidOperationException($"{exe} {args.Split(' ')[0]} failed ({code}): {output.Trim().Split('\n').LastOrDefault()?.Trim()}");
+        return output;
+    }
+}
