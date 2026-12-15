@@ -49,9 +49,10 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
             if (wprOn) { await Run("wpr.exe", $"-stop \"{etl}\"", CancellationToken.None, timeoutMs: 600_000); wprStopped = true; }
 
             DpcIsrDigest? dpc = null;
+            DpcStackDigest? stacks = null;
             PacketDigest? packets = null;
             if (wprStopped)
-                try { dpc = EtlDpcIsrReader.Read(etl); }
+                try { (dpc, stacks) = EtlDpcIsrReader.ReadAll(etl); }
                 catch (Exception ex) { notes.Add("kernel trace could not be read: " + ex.Message); }
             if (pktStopped)
                 try
@@ -69,7 +70,8 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
             if (keepRawIn is not null)
                 foreach (var f in new[] { etl, pktEtl, pcap }.Where(File.Exists))
                     File.Move(f, Path.Combine(keepRawIn, Path.GetFileName(f)), overwrite: true);
-            return new TraceDigest(window.TotalSeconds, dpc, packets, notes);
+            if (stacks is not null) notes.AddRange(stacks.Notes);
+            return new TraceDigest(window.TotalSeconds, dpc, packets, notes, stacks);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tracewright kernel profile: DPC/ISR timing with module attribution (Loader rundown). No stacks, no user data. -->
+<!-- Tracewright kernel profile: DPC/ISR timing, CPU samples with kernel stacks, module map (Loader rundown). No user data. -->
 <WindowsPerformanceRecorder Version="1.0" Author="Tracewright" Comments="https://github.com/Mauvlans/Tracewright">
   <Profiles>
     <SystemCollector Id="TW_Kernel" Name="NT Kernel Logger">
@@ -12,7 +12,13 @@
         <Keyword Value="Loader" />
         <Keyword Value="DPC" />
         <Keyword Value="Interrupt" />
+        <Keyword Value="SampledProfile" />
       </Keywords>
+      <!-- Stacks on CPU samples only (1 ms default interval; we never change the system-wide interval). Inside DPC/ISR
+           they show which driver does the work under Windows' dispatchers (ndis, ExecutionContext). -->
+      <Stacks>
+        <Stack Value="SampledProfile" />
+      </Stacks>
     </SystemProvider>
     <Profile Id="Tracewright.Verbose.File" Name="Tracewright" Description="Tracewright DPC/ISR attribution" LoggingMode="File" DetailLevel="Verbose">
       <Collectors>

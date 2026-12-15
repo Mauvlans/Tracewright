@@ -76,6 +76,23 @@ public class TraceRuleTests
     }
 
     [Fact]
+    public void Cpu001_Stacks_NameTheWorkerUnderTheDispatcher()
+    {
+        var stacks = new DpcStackDigest(10000, 3000,
+        [
+            new StackModule("executioncontext.sys", 3000, 50, 100, 0, 30),
+            new StackModule("ndis.sys", 3000, 400, 100, 0, 30),
+            new StackModule("netkvm.sys", 3000, 900, 100, 0, 30),
+            new StackModule("vpnflt.sys", 2000, 1500, 66.7, 0, 20),
+        ], []);
+        var e = Fixture("healthy-desktop") with { Trace = new TraceDigest(60, Drivers(D("executioncontext.sys", 30)), null, [], stacks) };
+        var f = new Cpu001DpcHog().Evaluate(e, T)!;
+        Assert.Equal("DPC/ISR hogging on CPU 0 by vpnflt.sys", f.Title);
+        Assert.Contains(f.Evidence, i => i.Metric.StartsWith("DPC/ISR time with vpnflt.sys on the stack") && i.Value == 20);
+        Assert.DoesNotContain(f.Evidence, i => i.Metric.Contains("with ndis.sys"));
+    }
+
+    [Fact]
     public void Evidence_WithTrace_RoundTripsJson()
     {
         var e = Fixture("nov-storm") with { Trace = new TraceDigest(60, Drivers(D("ndis.sys", 4)), Packets(92), ["note"]) };

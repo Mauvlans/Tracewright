@@ -9,9 +9,15 @@ public static class EtlDpcIsrReader
 {
     private const ulong KernelSpace = 0xFFFF_8000_0000_0000;
 
-    public static DpcIsrDigest Read(string etlPath)
+    public static DpcIsrDigest Read(string etlPath) => ReadAll(etlPath).DpcIsr;
+
+    /// <summary>DPC/ISR routine timings plus sampled-profile stacks inside DPC/ISR (stack frames only for those samples).</summary>
+    public static (DpcIsrDigest DpcIsr, DpcStackDigest? Stacks) ReadAll(string etlPath)
     {
         var events = new List<DpcIsrEvent>();
+        var samples = new List<ProfileSample>();
+        var pending = new Dictionary<(long Qpc, int Thread), int>(); // DPC/ISR sample index awaiting its StackWalk event
+        long sampleCount = 0;
         var modules = new Dictionary<ulong, KernelModule>();
         double windowSeconds;
         int cpus;
@@ -32,10 +38,28 @@ public static class EtlDpcIsrReader
             k.PerfInfoTimerDPC += Dpc;
             k.PerfInfoISR += d =>
                 events.Add(new DpcIsrEvent(DpcIsrKind.Isr, d.ProcessorNumber, d.Routine, Math.Max(0, d.ElapsedTimeMSec * 1000)));
+            k.PerfInfoSample += d =>
+            {
+                sampleCount++;
+                var inDpcIsr = d.ExecutingDPC || d.ExecutingISR;
+                samples.Add(new ProfileSample(d.ProcessorNumber, d.ExecutingDPC, d.ExecutingISR, inDpcIsr ? [d.InstructionPointer] : []));
+#pragma warning disable CS0618 // StackWalk events reference their sample by exact QPC; relative ms would not match
+                if (inDpcIsr) pending[(d.TimeStampQPC, d.ThreadID)] = samples.Count - 1;
+#pragma warning restore CS0618
+            };
+            k.StackWalkStack += st =>
+            {
+                if (!pending.Remove((st.EventTimeStampQPC, st.ThreadID), out var i)) return;
+                var frames = new ulong[st.FrameCount];
+                for (var f = 0; f < frames.Length; f++) frames[f] = st.InstructionPointer(f);
+                samples[i] = samples[i] with { Frames = frames };
+            };
             source.Process();
             windowSeconds = (source.SessionEndTime - source.SessionStartTime).TotalSeconds;
             cpus = source.NumberOfProcessors;
         }
-        return DpcIsrAggregator.Aggregate(events, modules.Values, windowSeconds, cpus);
+        var dpc = DpcIsrAggregator.Aggregate(events, modules.Values, windowSeconds, cpus);
+        var stacks = sampleCount == 0 ? null : DpcStackAggregator.Aggregate(samples, modules.Values);
+        return (dpc, stacks);
     }
 }

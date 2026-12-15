@@ -111,13 +111,14 @@ analyze.SetHandler(ctx =>
             var etl = ctx.ParseResult.GetValueForOption(etlOpt);
             var pcap = ctx.ParseResult.GetValueForOption(pcapOpt);
             if (etl is null && pcap is null) throw new ArgumentException("Give a run folder, --etl, or --pcapng.");
-            var dpc = etl is null ? null : EtlDpcIsrReader.Read(etl);
+            var all = etl is null ? ((Tracewright.Core.Trace.DpcIsrDigest, Tracewright.Core.Trace.DpcStackDigest?)?)null : EtlDpcIsrReader.ReadAll(etl);
+            var dpc = all?.Item1;
             var secs = ctx.ParseResult.GetValueForOption(windowOpt) is > 0 and var s ? s : dpc?.WindowSeconds ?? 60;
             Tracewright.Core.Trace.PacketDigest? packets = null;
             if (pcap is not null) { using var fs = File.OpenRead(pcap); packets = Tracewright.Core.Trace.PacketDigest.FromFrames(Tracewright.Core.Trace.PcapngReader.ReadFrames(fs), secs); }
             evidence = new Evidence("2", DateTimeOffset.Now, TimeSpan.FromDays(1), false, [],
                 new InventorySnapshot([], [], [], [], new Dictionary<string, string>()), [], null,
-                new Tracewright.Core.Trace.TraceDigest(secs, dpc, packets, dpc?.Notes ?? []));
+                new Tracewright.Core.Trace.TraceDigest(secs, dpc, packets, dpc?.Notes ?? [], all?.Item2));
         }
         var findings = RuleCatalog.CreateEngine().Run(evidence, playbook, thresholds);
         var exit = ExitCodes.From(findings, evidence.PreGate, evidence.Gaps is { Count: > 0 });
@@ -128,6 +129,11 @@ analyze.SetHandler(ctx =>
             {
                 Console.WriteLine($"DPC/ISR over {d.WindowSeconds:0} s, {d.LogicalCpus} CPUs (busiest CPU {d.TotalDpcIsrPercentWorstCpu:0.##}% in DPC/ISR):");
                 foreach (var x in d.Drivers) Console.WriteLine($"  {x.Module,-28} CPU {x.WorstCpu,-3} {x.WorstCpuPercent,6:0.##}%  machine {x.MachinePercent,5:0.##}%  DPC {x.DpcMs,9:0.#} ms  ISR {x.IsrMs,8:0.#} ms  longest {x.LongestUs,7:0} us");
+            }
+            if (evidence.Trace?.DpcStacks is { } st)
+            {
+                Console.WriteLine($"Sampled stacks: {st.DpcIsrSamples} of {st.TotalSamples} CPU samples were in DPC/ISR. Modules on those stacks:");
+                foreach (var m in st.Modules) Console.WriteLine($"  {m.Module,-28} on {m.InclusivePercentOfDpcIsr,5:0.#}% of DPC/ISR stacks  self {m.SelfSamples,7}  CPU {m.WorstCpu,-3} {m.WorstCpuPercent,6:0.##}%");
             }
             if (evidence.Trace?.Packets is { } pk)
             {
