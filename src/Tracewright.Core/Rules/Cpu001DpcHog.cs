@@ -5,6 +5,11 @@ namespace Tracewright.Core.Rules;
 /// <summary>Spec §5.6 "DPC/ISR": per CPU, % DPC Time + % Interrupt Time above threshold.</summary>
 public sealed class Cpu001DpcHog : IRule
 {
+    /// <summary>Found on the lab VM (Windows 11 24H2): a 5000 pkt/s storm's DPC time landed in ExecutionContext.sys and
+    /// the ISR time in ndis.sys, not in the NIC driver: NDIS owns the routines and calls the miniport.</summary>
+    public static readonly IReadOnlySet<string> Dispatchers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { "ndis.sys", "executioncontext.sys", "ntoskrnl.exe", "hal.dll", "wdf01000.sys", "storport.sys", "acpi.sys" };
+
     public string Id => "CPU-001";
 
     public Finding? Evaluate(Evidence e, RuleThresholds t)
@@ -19,8 +24,11 @@ public sealed class Cpu001DpcHog : IRule
             .OrderByDescending(x => x.Dpc + x.Isr).FirstOrDefault();
         // Spec §5.6: "single driver DPC/ISR > X% on any CPU": the trace names the driver.
         var drivers = e.Trace?.DpcIsr?.Drivers.Where(d => d.Module != Trace.DpcIsrAggregator.Unknown).ToArray() ?? [];
-        var hog = drivers.Where(d => d.WorstCpuPercent > t.Cpu001.DpcPercent).MaxBy(d => d.WorstCpuPercent);
-        if (worst.Cpu is null && hog is null) return null;
+        // Windows dispatchers own the DPC/ISR routine but run other drivers' work (miniports, filters, WFP callouts).
+        // Without stacks they are not the culprit, so they are never named as the hog.
+        var hog = drivers.Where(d => d.WorstCpuPercent > t.Cpu001.DpcPercent && !Dispatchers.Contains(d.Module)).MaxBy(d => d.WorstCpuPercent);
+        var anyOver = drivers.FirstOrDefault(d => d.WorstCpuPercent > t.Cpu001.DpcPercent);
+        if (worst.Cpu is null && anyOver is null) return null;
         var items = new List<EvidenceItem>();
         if (worst.Cpu is not null)
         {
@@ -31,8 +39,10 @@ public sealed class Cpu001DpcHog : IRule
         foreach (var d in drivers.Take(3))
             items.Add(new($"DPC+ISR time of {d.Module} on CPU {d.WorstCpu} (longest {d.LongestUs:0} µs)", d.WorstCpuPercent,
                 t.Cpu001.DpcPercent, "Trace: WPR"));
-        var title = worst.Cpu is not null ? $"DPC/ISR hogging on CPU {worst.Cpu}" : $"DPC/ISR hogging on CPU {hog!.WorstCpu}";
+        var title = worst.Cpu is not null ? $"DPC/ISR hogging on CPU {worst.Cpu}" : $"DPC/ISR hogging on CPU {(hog ?? anyOver)!.WorstCpu}";
         if (hog is not null) title += $" by {hog.Module}";
+        else if (anyOver is { } disp)
+            title += $" in Windows network/driver dispatch ({disp.Module}); the driver underneath needs a stack trace";
         return new Finding(Id, title, FindingKind.Cause, 3, items);
     }
 }

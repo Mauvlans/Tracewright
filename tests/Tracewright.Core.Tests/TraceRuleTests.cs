@@ -66,6 +66,15 @@ public class TraceRuleTests
         Assert.Null(new Cpu001DpcHog().Evaluate(e, T));
     }
 
+    [Fact] // lab VM: storm DPC time is owned by ExecutionContext.sys (NDIS dispatch), not the NIC driver
+    public void Cpu001_DispatcherNeverNamedAsHog_SaysStackNeeded()
+    {
+        var e = Fixture("healthy-desktop") with { Trace = new TraceDigest(60, Drivers(D("executioncontext.sys", 30, 0), D("ndis.sys", 12)), null, []) };
+        var f = new Cpu001DpcHog().Evaluate(e, T)!;
+        Assert.DoesNotContain(" by ", f.Title);
+        Assert.Contains("Windows network/driver dispatch (executioncontext.sys)", f.Title);
+    }
+
     [Fact]
     public void Evidence_WithTrace_RoundTripsJson()
     {
