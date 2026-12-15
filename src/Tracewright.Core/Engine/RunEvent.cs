@@ -8,4 +8,4 @@ public static class RunEventKind
 /// <summary>One event stream drives both the CLI and (later) the GUI.</summary>
 public record RunEvent(string Kind, string Message, object? Data = null, TimeSpan? Elapsed = null, bool Warning = false);
 
-public record DiagnoseRequest(string Symptom, string Depth);
+public record DiagnoseRequest(string Symptom, string Depth, bool KeepTrace = false);

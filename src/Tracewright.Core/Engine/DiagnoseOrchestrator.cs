@@ -12,7 +12,8 @@ public record DiagnoseResult(string RunId, Evidence Evidence, IReadOnlyList<Find
     ReportDocument Report);
 
 public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSampler sampler, IUptimeProvider uptime,
-    RuleEngine rules, RunStore store, string contentDir, Tracewright.Core.Ai.IAiCollector? ai = null)
+    RuleEngine rules, RunStore store, string contentDir, Tracewright.Core.Ai.IAiCollector? ai = null,
+    Tracewright.Core.Trace.ITraceCollector? trace = null)
 {
     public static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(1);
 
@@ -44,6 +45,9 @@ public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSample
             var ticks = new Progress<SampleTick>(t => progress.Report(new RunEvent(RunEventKind.Tick, t.Name, t)));
             // AI workloads are measured over the same window as the baseline, in parallel.
             var aiTask = ai?.CollectAsync(duration, ct);
+            // Standard/deep add a kernel + packet trace over the same window (quick stays counters-only).
+            var traceTask = trace is not null && !r.Depth.Equals("quick", StringComparison.OrdinalIgnoreCase)
+                ? trace.CaptureAsync(duration, r.KeepTrace ? runDir : null, ct) : null;
             var counters = await Step(progress, $"PerfMon baseline · {duration.TotalSeconds:0}s",
                 () => sampler.SampleAsync(playbook.Counters, duration, SampleInterval, ticks, ct),
                 c => $"{c.Count} series", _ => false);
@@ -57,8 +61,28 @@ public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSample
                     aiSnap, TimeSpan.Zero, aiSnap.Unavailable is not null));
             }
 
-            var gaps = EvidenceGaps.Find(playbook, counters, inventory);
-            var evidence = new Evidence("1", DateTimeOffset.Now, up, preGate, counters, inventory, gaps, aiSnap);
+            Tracewright.Core.Trace.TraceDigest? traceDigest = null;
+            if (traceTask is not null)
+            {
+                traceDigest = await traceTask;
+                var d = traceDigest;
+                var msg = d.DpcIsr is null && d.Packets is null
+                    ? $"Kernel trace: not captured ({string.Join("; ", d.Notes)})"
+                    : "Kernel trace: " + string.Join(" · ", new[]
+                    {
+                        d.DpcIsr is { } k ? (k.Drivers.FirstOrDefault() is { } top ? $"top DPC/ISR {top.Module} {top.WorstCpuPercent:0.#}% of CPU {top.WorstCpu}" : "no DPC/ISR activity") : "DPC/ISR: not captured",
+                        d.Packets is { } pk ? (pk.Sources.FirstOrDefault() is { } src ? $"top non-unicast {src.Source} ({src.Protocol}) {src.SharePercent:0}%" : $"{pk.NonUnicastPps:0} non-unicast pkt/s") : "packets: not captured",
+                    });
+                progress.Report(new RunEvent(RunEventKind.StepEnd, msg, d, TimeSpan.Zero, d.DpcIsr is null || d.Packets is null));
+            }
+
+            var gaps = EvidenceGaps.Find(playbook, counters, inventory).ToList();
+            if (traceDigest is { } td)
+            {
+                if (td.DpcIsr is null) gaps.Add("kernel trace (DPC/ISR) unavailable: " + string.Join("; ", td.Notes));
+                if (td.Packets is null) gaps.Add("packet trace unavailable: " + string.Join("; ", td.Notes));
+            }
+            var evidence = new Evidence(traceDigest is null ? "1" : "2", DateTimeOffset.Now, up, preGate, counters, inventory, gaps, aiSnap, traceDigest);
             var findings = rules.Run(evidence, playbook, thresholds);
             progress.Report(new RunEvent(RunEventKind.StepEnd, $"Rules: {playbook.Rules.Count} evaluated · {findings.Count} fired",
                 null, TimeSpan.Zero, findings.Count > 0));
