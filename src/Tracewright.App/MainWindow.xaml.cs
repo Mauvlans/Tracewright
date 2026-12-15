@@ -270,6 +270,18 @@ public partial class MainWindow : Window
                 (w.AcceleratorPercent > 0 ? $", GPU/NPU {w.AcceleratorPercent:0.#}%" : "") + (w.CloudServices.Count > 0 ? $", talks to {string.Join(", ", w.CloudServices)}" : "")).ToArray();
         }
         else AiRunCard.Visibility = Visibility.Collapsed;
+        if (r.Trace is { } tr && (tr.DpcIsr is not null || tr.Packets is not null))
+        {
+            TraceCard.Visibility = Visibility.Visible;
+            TraceTitle.Text = $"Kernel trace · {tr.WindowSeconds:0} s";
+            TraceDrivers.ItemsSource = tr.DpcIsr is null ? new[] { "Not captured" }
+                : tr.DpcIsr.Drivers.Where(d => d.Count > 0).Take(5).Select(d =>
+                    $"{d.Module}: {d.WorstCpuPercent:0.##}% of CPU {d.WorstCpu} (longest single call {d.LongestUs:0} µs)").DefaultIfEmpty("No DPC/ISR activity recorded").ToArray();
+            TraceSources.ItemsSource = tr.Packets is null ? new[] { "Not captured" }
+                : tr.Packets.Sources.Take(5).Select(s => $"{s.Source} ({s.Protocol}): {s.Pps:#,0.#} packets/s, {s.SharePercent:0.#}% of all broadcast/multicast")
+                    .DefaultIfEmpty($"No broadcast/multicast received ({tr.Packets.UnicastPps:#,0.#} normal packets/s)").ToArray();
+        }
+        else TraceCard.Visibility = Visibility.Collapsed;
         GapsCard.Visibility = r.Gaps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         OpenFolderButton.Visibility = CopyJsonButton.Visibility = Visibility.Visible;
     }
@@ -287,6 +299,7 @@ public partial class MainWindow : Window
         FindingCards.ItemsSource = null;
         GapsCard.Visibility = Visibility.Collapsed;
         AiRunCard.Visibility = Visibility.Collapsed;
+        TraceCard.Visibility = Visibility.Collapsed;
         OpenFolderButton.Visibility = CopyJsonButton.Visibility = Visibility.Collapsed;
     }
 
@@ -399,7 +412,8 @@ public partial class MainWindow : Window
 
 public sealed record DepthOption(string Key, TimeSpan Duration)
 {
-    public override string ToString() => $"{CultureInfo.CurrentCulture.TextInfo.ToTitleCase(Key)} · about {Math.Ceiling(Duration.TotalMinutes):0} min";
+    public override string ToString() => $"{CultureInfo.CurrentCulture.TextInfo.ToTitleCase(Key)} · about {Math.Ceiling(Duration.TotalMinutes):0} min" +
+        (Key.Equals("quick", StringComparison.OrdinalIgnoreCase) ? " · counters only" : " · adds a kernel + packet trace");
 }
 
 public sealed class AiRow(AiWorkload w)

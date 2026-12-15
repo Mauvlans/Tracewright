@@ -11,7 +11,7 @@ public record InventorySummary(int Drivers, int ThirdPartyDrivers, int MiniFilte
 /// <summary>The single JSON document printed by --json and written as report.json.</summary>
 public record ReportDocument(string SchemaVersion, string RunId, string Symptom, string Depth, string PlaybookHash,
     MachineFacts Machine, IReadOnlyList<Finding> Findings, IReadOnlyList<string> Gaps, InventorySummary InventorySummary,
-    int ExitCode, Tracewright.Core.Ai.AiSnapshot? Ai = null)
+    int ExitCode, Tracewright.Core.Ai.AiSnapshot? Ai = null, Tracewright.Core.Trace.TraceDigest? Trace = null)
 {
     public static ReportDocument Create(string runId, DiagnoseRequest r, Playbook p, Evidence e,
         IReadOnlyList<Finding> findings, int exit, double gateMinutes) =>
@@ -20,5 +20,5 @@ public record ReportDocument(string SchemaVersion, string RunId, string Symptom,
             findings, e.Gaps ?? [],
             new InventorySummary(e.Inventory.Drivers.Count, e.Inventory.Drivers.Count(d => d.ThirdParty),
                 e.Inventory.MiniFilters.Count, e.Inventory.Lwfs.Count, e.Inventory.Adapters.Count, e.Inventory.Unavailable),
-            exit, e.Ai);
+            exit, e.Ai, e.Trace);
 }
