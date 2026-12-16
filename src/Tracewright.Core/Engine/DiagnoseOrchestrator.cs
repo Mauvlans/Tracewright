@@ -73,17 +73,15 @@ public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSample
                         d.DpcStacks?.Modules.FirstOrDefault(m => !Rules.Cpu001DpcHog.Dispatchers.Contains(m.Module)) is { } sm
                             ? $"top driver in DPC/ISR {sm.Module} {sm.WorstCpuPercent:0.##}% of CPU {sm.WorstCpu}"
                             : d.DpcIsr is { } k ? (k.Drivers.FirstOrDefault() is { } top ? $"top DPC/ISR {top.Module} {top.WorstCpuPercent:0.#}% of CPU {top.WorstCpu}" : "no DPC/ISR activity") : "DPC/ISR: not captured",
-                        d.Packets is { } pk ? (pk.Sources.FirstOrDefault() is { } src ? $"top non-unicast {src.Source} ({src.Protocol}) {src.SharePercent:0}%" : $"{pk.NonUnicastPps:0} non-unicast pkt/s") : "packets: not captured",
+                        d.Packets is { } pk ? (pk.Sources.FirstOrDefault() is { } src ? $"top non-unicast {src.Source} ({src.Protocol}) {src.SharePercent:0}%" : $"{pk.NonUnicastPps:0} non-unicast pkt/s") : "packets: not captured (" + string.Join("; ", d.Notes) + ")",
                     });
                 progress.Report(new RunEvent(RunEventKind.StepEnd, msg, d, TimeSpan.Zero, d.DpcIsr is null || d.Packets is null));
             }
 
+            // The trace only adds names (who sent, which driver); every rule still judges from PerfMon. A missing trace is
+            // reported in trace.notes and shown to the user, but it never turns a healthy verdict into "inconclusive"
+            // (Adam's healthy PC showed Inconclusive only because another tool held pktmon).
             var gaps = EvidenceGaps.Find(playbook, counters, inventory).ToList();
-            if (traceDigest is { } td)
-            {
-                if (td.DpcIsr is null) gaps.Add("kernel trace (DPC/ISR) unavailable: " + string.Join("; ", td.Notes));
-                if (td.Packets is null) gaps.Add("packet trace unavailable: " + string.Join("; ", td.Notes));
-            }
             var evidence = new Evidence(traceDigest is null ? "1" : "2", DateTimeOffset.Now, up, preGate, counters, inventory, gaps, aiSnap, traceDigest);
             var findings = rules.Run(evidence, playbook, thresholds);
             progress.Report(new RunEvent(RunEventKind.StepEnd, $"Rules: {playbook.Rules.Count} evaluated · {findings.Count} fired",

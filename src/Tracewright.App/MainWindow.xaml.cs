@@ -281,7 +281,7 @@ public partial class MainWindow : Window
                 : tr.DpcIsr.Drivers.Where(d => d.Count > 0).Take(5).Select(d =>
                     $"{d.Module}: {d.WorstCpuPercent:0.##}% of CPU {d.WorstCpu} (longest single call {d.LongestUs:0} µs)" +
                     (Cpu001DpcHog.Dispatchers.Contains(d.Module) ? " · Windows dispatch: runs other drivers' work" : "")).DefaultIfEmpty("No DPC/ISR activity recorded").ToArray();
-            TraceSources.ItemsSource = tr.Packets is null ? new[] { "Not captured" }
+            TraceSources.ItemsSource = tr.Packets is null ? new[] { "Not captured: " + string.Join("; ", tr.Notes) }
                 : tr.Packets.Sources.Take(5).Select(s => $"{s.Source} ({s.Protocol}): {s.Pps:#,0.#} packets/s, {s.SharePercent:0.#}% of all broadcast/multicast")
                     .DefaultIfEmpty($"No broadcast/multicast received ({tr.Packets.UnicastPps:#,0.#} normal packets/s)").ToArray();
         }

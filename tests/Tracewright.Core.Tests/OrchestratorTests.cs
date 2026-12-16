@@ -121,12 +121,15 @@ public class OrchestratorTests : IDisposable
     }
 
     [Fact]
-    public async Task TraceFailure_IsAGap_Inconclusive_NotCrash()
+    public async Task TraceFailure_IsNoted_ButNeverMakesHealthyInconclusive()
     {
-        var t = new FakeTrace(new(120, null, null, ["another WPR recording is active"]));
-        var r = await WithTrace(Fixture("healthy-desktop"), t).RunAsync(new DiagnoseRequest("network-slow", "standard"), new Progress<RunEvent>(), default);
-        Assert.Equal(20, r.ExitCode);
-        Assert.Contains(r.Evidence.Gaps!, g => g.Contains("another WPR recording is active"));
+        var t = new FakeTrace(new(120, null, null, ["Packet Monitor (pktmon) is already in use by another capture"]));
+        var events = new List<RunEvent>();
+        var r = await WithTrace(Fixture("healthy-desktop"), t).RunAsync(new DiagnoseRequest("network-slow", "standard"), new SyncProgress(events.Add), default);
+        Assert.Equal(0, r.ExitCode);
+        Assert.Empty(r.Evidence.Gaps!);
+        Assert.Contains("already in use", r.Report.Trace!.Notes.Single());
+        Assert.Contains(events, ev => ev.Message.StartsWith("Kernel trace: not captured") && ev.Warning);
     }
 
     private sealed class SyncProgress(Action<RunEvent> a) : IProgress<RunEvent> { public void Report(RunEvent v) => a(v); }
