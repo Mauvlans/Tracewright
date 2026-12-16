@@ -92,6 +92,7 @@ public record PacketDigest(double WindowSeconds, long TotalFrames, long NonUnica
         67 or 68 => "DHCP",
         546 or 547 => "DHCPv6",
         3702 => "WS-Discovery",
+        10001 => "Ubiquiti discovery",
         _ => $"UDP {port}",
     };
 }

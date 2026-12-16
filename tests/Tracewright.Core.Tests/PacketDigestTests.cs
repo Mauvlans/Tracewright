@@ -119,6 +119,7 @@ public class PacketDigestTests
     [InlineData(138, "NetBIOS")]
     [InlineData(67, "DHCP")]
     [InlineData(3702, "WS-Discovery")]
+    [InlineData(10001, "Ubiquiti discovery")]
     [InlineData(9999, "UDP 9999")]
     public void Digest_ClassifiesWellKnownPorts(int port, string protocol)
     {
