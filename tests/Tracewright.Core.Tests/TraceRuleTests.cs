@@ -53,7 +53,7 @@ public class TraceRuleTests
     [Fact]
     public void Cpu001_WithTrace_NamesHogDriver()
     {
-        var e = Fixture("healthy-desktop") with { Trace = new TraceDigest(60, Drivers(D("vpnflt.sys", 24, 3), D("ndis.sys", 4)), null, []) };
+        var e = Fixture("healthy-desktop") with { Counters = [],  Trace = new TraceDigest(60, Drivers(D("vpnflt.sys", 24, 3), D("ndis.sys", 4)), null, []) };
         var f = new Cpu001DpcHog().Evaluate(e, T)!;
         Assert.Equal("DPC/ISR hogging on CPU 3 by vpnflt.sys", f.Title);
         Assert.Contains(f.Evidence, i => i.Metric.StartsWith("DPC+ISR time of vpnflt.sys on CPU 3") && i.Value == 24);
@@ -69,7 +69,7 @@ public class TraceRuleTests
     [Fact] // lab VM: storm DPC time is owned by ExecutionContext.sys (NDIS dispatch), not the NIC driver
     public void Cpu001_DispatcherNeverNamedAsHog_SaysStackNeeded()
     {
-        var e = Fixture("healthy-desktop") with { Trace = new TraceDigest(60, Drivers(D("executioncontext.sys", 30, 0), D("ndis.sys", 12)), null, []) };
+        var e = Fixture("healthy-desktop") with { Counters = [],  Trace = new TraceDigest(60, Drivers(D("executioncontext.sys", 30, 0), D("ndis.sys", 12)), null, []) };
         var f = new Cpu001DpcHog().Evaluate(e, T)!;
         Assert.DoesNotContain(" by ", f.Title);
         Assert.Contains("Windows network/driver dispatch (executioncontext.sys)", f.Title);
@@ -85,11 +85,29 @@ public class TraceRuleTests
             new StackModule("netkvm.sys", 3000, 900, 100, 0, 30),
             new StackModule("vpnflt.sys", 2000, 1500, 66.7, 0, 20),
         ], []);
-        var e = Fixture("healthy-desktop") with { Trace = new TraceDigest(60, Drivers(D("executioncontext.sys", 30)), null, [], stacks) };
+        var e = Fixture("healthy-desktop") with { Counters = [],  Trace = new TraceDigest(60, Drivers(D("executioncontext.sys", 30)), null, [], stacks) };
         var f = new Cpu001DpcHog().Evaluate(e, T)!;
         Assert.Equal("DPC/ISR hogging on CPU 0 by vpnflt.sys", f.Title);
         Assert.Contains(f.Evidence, i => i.Metric.StartsWith("DPC/ISR time with vpnflt.sys on the stack") && i.Value == 20);
         Assert.DoesNotContain(f.Evidence, i => i.Metric.Contains("with ndis.sys"));
+    }
+
+    [Fact] // Adam's PC: PerfMon measured 3.8% DPC+ISR on CPU 0 while a (buggy) trace digest claimed 20% for nvlddmkm.sys
+    public void Cpu001_TraceCannotOverruleQuietPerfMon()
+    {
+        var stacks = new DpcStackDigest(169_085, 8368, [new StackModule("nvlddmkm.sys", 3007, 1957, 35.9, 0, 20)], []);
+        var e = Fixture("healthy-desktop") with { Trace = new TraceDigest(121, Drivers(D("dxgkrnl.sys", 2.2)), null, [], stacks) };
+        Assert.Contains(e.Counters, c => c.Name == CounterNames.Dpc);
+        Assert.Null(new Cpu001DpcHog().Evaluate(e, T));
+    }
+
+    [Fact]
+    public void Cpu001_PerfMonHot_TraceNamesTheDriver()
+    {
+        var hot = new CounterSeries(CounterNames.Dpc, "0,3", 18, 25, 30, 120);
+        var stacks = new DpcStackDigest(500_000, 30_000, [new StackModule("ndis.sys", 22_000, 100, 73, 3, 18), new StackModule("vpnflt.sys", 21_000, 15_000, 70, 3, 17)], []);
+        var e = Fixture("healthy-desktop") with { Counters = [hot], Trace = new TraceDigest(120, null, null, [], stacks) };
+        Assert.Equal("DPC/ISR hogging on CPU 0,3 by vpnflt.sys", new Cpu001DpcHog().Evaluate(e, T)!.Title);
     }
 
     [Fact]

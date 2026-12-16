@@ -24,7 +24,7 @@ public class DpcStackTests
         var samples = Enumerable.Range(0, 700).Select(_ => Idle(0))
             .Concat(Enumerable.Range(0, 200).Select(_ => S(0, Vpn, Ndis, Kvm, Ndis, Ec, Nt)))
             .Concat(Enumerable.Range(0, 100).Select(_ => S(0, Kvm, Ndis, Ec, Nt)));
-        var d = DpcStackAggregator.Aggregate(samples, Mods);
+        var d = DpcStackAggregator.Aggregate(samples, Mods, windowSeconds: 1);
         Assert.Equal(1000, d.TotalSamples);
         Assert.Equal(300, d.DpcIsrSamples);
         var kvm = d.Modules.Single(m => m.Module == "netkvm.sys");
@@ -40,19 +40,27 @@ public class DpcStackTests
     }
 
     [Fact]
-    public void WorstCpu_IsShareOfThatCpusSamples()
+    public void WorstCpu_IsWallClockShare_NotShareOfSamples()
     {
         var samples = Enumerable.Range(0, 90).Select(_ => Idle(1)).Concat(Enumerable.Range(0, 10).Select(_ => S(1, Vpn, Ec)))
             .Concat(Enumerable.Range(0, 1000).Select(_ => Idle(0))).Concat(Enumerable.Range(0, 20).Select(_ => S(0, Vpn, Ec)));
-        var vpn = DpcStackAggregator.Aggregate(samples, Mods).Modules.Single(m => m.Module == "vpnflt.sys");
-        Assert.Equal(1, vpn.WorstCpu);
-        Assert.Equal(10, vpn.WorstCpuPercent);
+        var vpn = DpcStackAggregator.Aggregate(samples, Mods, windowSeconds: 1).Modules.Single(m => m.Module == "vpnflt.sys");
+        Assert.Equal(0, vpn.WorstCpu);       // 20 ms of CPU 0 beats 10 ms of CPU 1, whatever each CPU's sample count
+        Assert.Equal(2, vpn.WorstCpuPercent);
+    }
+
+    [Fact] // Adam's PC: idle CPUs take no profile interrupts; CPU 0 had ~15k samples in 121 s, 3007 with nvlddmkm on the stack
+    public void Tickless_FewSamples_PercentUsesWallClock()
+    {
+        var samples = Enumerable.Range(0, 12_000).Select(_ => Idle(0)).Concat(Enumerable.Range(0, 3007).Select(_ => S(0, Kvm, Ec)));
+        var kvm = DpcStackAggregator.Aggregate(samples, Mods, windowSeconds: 121).Modules.Single(m => m.Module == "netkvm.sys");
+        Assert.Equal(2.49, kvm.WorstCpuPercent); // 3.007 s of 121 s, not 3007/15007 = 20%
     }
 
     [Fact]
     public void NoStacks_Noted_UnresolvedFramesIgnored()
     {
-        var d = DpcStackAggregator.Aggregate([new ProfileSample(0, false, true, []), S(0, 0xdead, Kvm)], Mods);
+        var d = DpcStackAggregator.Aggregate([new ProfileSample(0, false, true, []), S(0, 0xdead, Kvm)], Mods, 1);
         Assert.Equal(2, d.DpcIsrSamples);
         Assert.Equal("netkvm.sys", Assert.Single(d.Modules).Module);
         Assert.Equal(1, d.Modules[0].SelfSamples);

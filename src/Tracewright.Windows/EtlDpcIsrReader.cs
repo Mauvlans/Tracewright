@@ -18,6 +18,7 @@ public static class EtlDpcIsrReader
         var samples = new List<ProfileSample>();
         var pending = new Dictionary<(long Qpc, int Thread), int>(); // DPC/ISR sample index awaiting its StackWalk event
         long sampleCount = 0;
+        var intervalMs = 1.0; // Windows default; overwritten by the trace's own PerfInfoCollectionStart/SetInterval events
         var modules = new Dictionary<ulong, KernelModule>();
         double windowSeconds;
         int cpus;
@@ -38,6 +39,10 @@ public static class EtlDpcIsrReader
             k.PerfInfoTimerDPC += Dpc;
             k.PerfInfoISR += d =>
                 events.Add(new DpcIsrEvent(DpcIsrKind.Isr, d.ProcessorNumber, d.Routine, Math.Max(0, d.ElapsedTimeMSec * 1000)));
+            void Interval(SampledProfileIntervalTraceData d) { if (d.SampleSource == 0 && d.NewInterval > 0) intervalMs = d.NewInterval / 10_000.0; }
+            k.PerfInfoCollectionStart += Interval;
+            k.PerfInfoCollectionEnd += Interval;
+            k.PerfInfoSetInterval += Interval;
             k.PerfInfoSample += d =>
             {
                 sampleCount++;
@@ -62,7 +67,7 @@ public static class EtlDpcIsrReader
             cpus = source.NumberOfProcessors;
         }
         var dpc = DpcIsrAggregator.Aggregate(events, modules.Values, windowSeconds, cpus);
-        var stacks = sampleCount == 0 ? null : DpcStackAggregator.Aggregate(samples, modules.Values);
+        var stacks = sampleCount == 0 ? null : DpcStackAggregator.Aggregate(samples, modules.Values, windowSeconds, intervalMs);
         return (dpc, stacks);
     }
 }

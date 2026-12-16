@@ -35,7 +35,22 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
                 await Run("wpr.exe", $"-start \"{profile}!Tracewright\" -filemode", ct);
                 wprOn = true;
             }
-            try
+            // pktmon allows one session. Ours left over (temp path contains "tracewright-") is stopped; anyone else's is
+            // left alone and reported (seen on a real PC: "Packet Monitor is already started").
+            var pktStatus = await Run("pktmon.exe", "status", ct, ok: [0, 1]);
+            var pktBusy = !pktStatus.Contains("not running", StringComparison.OrdinalIgnoreCase);
+            if (pktBusy && pktStatus.Contains("tracewright-", StringComparison.OrdinalIgnoreCase))
+            {
+                await Run("pktmon.exe", "stop", ct, ok: [0, 1]);
+                pktBusy = false;
+            }
+            if (pktBusy)
+            {
+                var log = pktStatus.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("Log file:", StringComparison.OrdinalIgnoreCase));
+                notes.Add("Packet Monitor (pktmon) is already in use by another capture" + (log is null ? "" : $" ({log})") +
+                    "; run 'pktmon stop' in an admin prompt to include the packet trace");
+            }
+            else try
             {
                 await Run("pktmon.exe", $"start --capture --comp nics --pkt-size {PktSizeBytes} --file-name \"{pktEtl}\" --file-size {PktFileMb}", ct);
                 pktOn = true;

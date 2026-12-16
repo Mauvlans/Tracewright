@@ -4,7 +4,8 @@ namespace Tracewright.Core.Trace;
 public readonly record struct ProfileSample(int Cpu, bool InDpc, bool InIsr, ulong[] Frames);
 
 /// <param name="InclusivePercentOfDpcIsr">Share of all DPC/ISR samples whose stack contains this module.</param>
-/// <param name="WorstCpuPercent">Share of that CPU's samples spent in DPC/ISR with this module on the stack (≈ % of the CPU).</param>
+/// <param name="WorstCpuPercent">% of that CPU's wall-clock time spent in DPC/ISR with this module on the stack
+/// (samples × interval ÷ window). Not a share of samples: idle CPUs on real hardware take no profile interrupts.</param>
 public record StackModule(string Module, long InclusiveSamples, long SelfSamples, double InclusivePercentOfDpcIsr, int WorstCpu,
     double WorstCpuPercent);
 
@@ -16,8 +17,11 @@ public static class DpcStackAggregator
 {
     public const int MaxModules = 15;
 
-    public static DpcStackDigest Aggregate(IEnumerable<ProfileSample> samples, IEnumerable<KernelModule> modules)
+    /// <param name="intervalMs">Sampled-profile interval (Windows default 1 ms).</param>
+    public static DpcStackDigest Aggregate(IEnumerable<ProfileSample> samples, IEnumerable<KernelModule> modules, double windowSeconds,
+        double intervalMs = 1.0)
     {
+        var windowMs = Math.Max(windowSeconds, 0.001) * 1000;
         var mods = modules.Where(m => m.Size > 0).OrderBy(m => m.Base).ToArray();
         var bases = mods.Select(m => m.Base).ToArray();
         var names = mods.Select(m => FileName(m.Name)).ToArray();
@@ -47,7 +51,9 @@ public static class DpcStackAggregator
         var list = incl.Select(kv =>
             {
                 var sum = kv.Value.Values.Sum();
-                var worst = kv.Value.Select(c => (Cpu: c.Key, Pct: 100.0 * c.Value / Math.Max(1, perCpuTotal.GetValueOrDefault(c.Key))))
+                // Found on Adam's PC (16 CPUs, 121 s): only 169k of ~1.9M possible samples were taken because idle CPUs
+                // are not sampled, so "share of samples" reported 20% of CPU 0 where PerfMon measured 3.8%.
+                var worst = kv.Value.Select(c => (Cpu: c.Key, Pct: Math.Min(100, 100.0 * c.Value * intervalMs / windowMs)))
                     .OrderByDescending(c => c.Pct).ThenBy(c => c.Cpu).First();
                 return new StackModule(kv.Key, sum, self.GetValueOrDefault(kv.Key), Math.Round(100.0 * sum / Math.Max(1, inDpcIsr), 1),
                     worst.Cpu, Math.Round(worst.Pct, 2));

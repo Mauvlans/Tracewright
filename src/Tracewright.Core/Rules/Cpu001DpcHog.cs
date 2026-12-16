@@ -8,7 +8,7 @@ public sealed class Cpu001DpcHog : IRule
     /// <summary>Found on the lab VM (Windows 11 24H2): a 5000 pkt/s storm's DPC time landed in ExecutionContext.sys and
     /// the ISR time in ndis.sys, not in the NIC driver: NDIS owns the routines and calls the miniport.</summary>
     public static readonly IReadOnlySet<string> Dispatchers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        { "ndis.sys", "executioncontext.sys", "ntoskrnl.exe", "hal.dll", "wdf01000.sys", "storport.sys", "acpi.sys" };
+        { "ndis.sys", "executioncontext.sys", "ntoskrnl.exe", "ntkrnlmp_hotpatch.exe", "hal.dll", "wdf01000.sys", "storport.sys", "acpi.sys" };
 
     public string Id => "CPU-001";
 
@@ -27,11 +27,16 @@ public sealed class Cpu001DpcHog : IRule
         // Windows dispatchers own the DPC/ISR routine but run other drivers' work (miniports, filters, WFP callouts).
         // Without stacks they are not the culprit, so they are never named as the hog.
         var hog = drivers.Where(d => d.WorstCpuPercent > t.Cpu001.DpcPercent && !Dispatchers.Contains(d.Module)).MaxBy(d => d.WorstCpuPercent);
+        // Measurement backing: when PerfMon measured DPC/ISR per CPU, a trace can only name *who*, never overrule *how much*.
+        var counterPeak = e.Counters.Where(c => c.Name == CounterNames.Dpc && Valid(c))
+            .Select(c => c.Avg + isr.GetValueOrDefault(c.Instance)).DefaultIfEmpty(double.NaN).Max();
+        var traceMayFire = double.IsNaN(counterPeak) || counterPeak > t.Cpu001.DpcPercent;
+        if (!traceMayFire) { drivers = []; }
         var anyOver = drivers.FirstOrDefault(d => d.WorstCpuPercent > t.Cpu001.DpcPercent);
         // With stacks: the hog is the non-Windows-dispatch module doing the most work itself (self samples), among those
         // whose inclusive DPC/ISR time on one CPU is over the threshold. Stacks beat routine ownership.
         var stacks = e.Trace?.DpcStacks;
-        var stackHog = stacks?.Modules.Where(m => !Dispatchers.Contains(m.Module) && m.WorstCpuPercent > t.Cpu001.DpcPercent)
+        var stackHog = !traceMayFire ? null : stacks?.Modules.Where(m => !Dispatchers.Contains(m.Module) && m.WorstCpuPercent > t.Cpu001.DpcPercent)
             .OrderByDescending(m => m.SelfSamples).ThenByDescending(m => m.WorstCpuPercent).FirstOrDefault();
         if (worst.Cpu is null && anyOver is null && stackHog is null) return null;
         var items = new List<EvidenceItem>();
