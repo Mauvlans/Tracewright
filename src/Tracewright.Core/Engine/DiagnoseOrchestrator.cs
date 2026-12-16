@@ -70,7 +70,9 @@ public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSample
                     ? $"Kernel trace: not captured ({string.Join("; ", d.Notes)})"
                     : "Kernel trace: " + string.Join(" · ", new[]
                     {
-                        d.DpcIsr is { } k ? (k.Drivers.FirstOrDefault() is { } top ? $"top DPC/ISR {top.Module} {top.WorstCpuPercent:0.#}% of CPU {top.WorstCpu}" : "no DPC/ISR activity") : "DPC/ISR: not captured",
+                        d.DpcStacks?.Modules.FirstOrDefault(m => !Rules.Cpu001DpcHog.Dispatchers.Contains(m.Module)) is { } sm
+                            ? $"top driver in DPC/ISR {sm.Module} {sm.WorstCpuPercent:0.##}% of CPU {sm.WorstCpu}"
+                            : d.DpcIsr is { } k ? (k.Drivers.FirstOrDefault() is { } top ? $"top DPC/ISR {top.Module} {top.WorstCpuPercent:0.#}% of CPU {top.WorstCpu}" : "no DPC/ISR activity") : "DPC/ISR: not captured",
                         d.Packets is { } pk ? (pk.Sources.FirstOrDefault() is { } src ? $"top non-unicast {src.Source} ({src.Protocol}) {src.SharePercent:0}%" : $"{pk.NonUnicastPps:0} non-unicast pkt/s") : "packets: not captured",
                     });
                 progress.Report(new RunEvent(RunEventKind.StepEnd, msg, d, TimeSpan.Zero, d.DpcIsr is null || d.Packets is null));

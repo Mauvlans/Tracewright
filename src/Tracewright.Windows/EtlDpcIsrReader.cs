@@ -50,8 +50,11 @@ public static class EtlDpcIsrReader
             k.StackWalkStack += st =>
             {
                 if (!pending.Remove((st.EventTimeStampQPC, st.ThreadID), out var i)) return;
-                var frames = new ulong[st.FrameCount];
-                for (var f = 0; f < frames.Length; f++) frames[f] = st.InstructionPointer(f);
+                // Keep the interrupted IP first (where the CPU really was); the walked stack starts in the profiling
+                // interrupt's own ntoskrnl/hal frames, which made ntoskrnl the "self" of almost every sample on the VM.
+                var frames = new ulong[st.FrameCount + 1];
+                frames[0] = samples[i].Frames[0];
+                for (var f = 0; f < st.FrameCount; f++) frames[f + 1] = st.InstructionPointer(f);
                 samples[i] = samples[i] with { Frames = frames };
             };
             source.Process();

@@ -274,7 +274,10 @@ public partial class MainWindow : Window
         {
             TraceCard.Visibility = Visibility.Visible;
             TraceTitle.Text = $"Kernel trace · {tr.WindowSeconds:0} s";
-            TraceDrivers.ItemsSource = tr.DpcIsr is null ? new[] { "Not captured" }
+            TraceDrivers.ItemsSource = tr.DpcStacks is { DpcIsrSamples: > 0 } st
+                ? st.Modules.Where(m => !Cpu001DpcHog.Dispatchers.Contains(m.Module)).Take(5).Select(m =>
+                    $"{m.Module}: on {m.InclusivePercentOfDpcIsr:0.#}% of interrupt-time stacks, up to {m.WorstCpuPercent:0.##}% of CPU {m.WorstCpu}").ToArray()
+                : tr.DpcIsr is null ? new[] { "Not captured" }
                 : tr.DpcIsr.Drivers.Where(d => d.Count > 0).Take(5).Select(d =>
                     $"{d.Module}: {d.WorstCpuPercent:0.##}% of CPU {d.WorstCpu} (longest single call {d.LongestUs:0} µs)" +
                     (Cpu001DpcHog.Dispatchers.Contains(d.Module) ? " · Windows dispatch: runs other drivers' work" : "")).DefaultIfEmpty("No DPC/ISR activity recorded").ToArray();
