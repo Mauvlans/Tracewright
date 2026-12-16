@@ -47,6 +47,7 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
             if (pktBusy)
             {
                 var log = pktStatus.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("Log file:", StringComparison.OrdinalIgnoreCase));
+                log = log is null ? null : System.Text.RegularExpressions.Regex.Replace(log, @"\s+", " ");
                 notes.Add("Packet Monitor (pktmon) is already in use by another capture" + (log is null ? "" : $" ({log})") +
                     "; run 'pktmon stop' in an admin prompt to include the packet trace");
             }
