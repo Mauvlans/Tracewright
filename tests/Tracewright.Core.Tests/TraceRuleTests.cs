@@ -27,6 +27,21 @@ public class TraceRuleTests
         Assert.Contains(f.Evidence, i => i.Metric.StartsWith("Non-unicast share from 192.168.1.61 (SSDP") && i.Value == 92 && i.Source == "Trace: pktmon");
     }
 
+    [Fact] // Adam's PC: pktmon is owned by Defender for Endpoint, so packets come from the NDIS capture driver
+    public void Net001_CitesTheCaptureMethodActuallyUsed()
+    {
+        var e = Fixture("nov-storm") with { Trace = new TraceDigest(60, null, Packets(92) with { Method = "NDIS capture (netsh trace)" }, []) };
+        Assert.Contains(new Net001NonUnicastStorm().Evaluate(e, T)!.Evidence, i => i.Source == "Trace: NDIS capture (netsh trace)");
+    }
+
+    [Fact]
+    public void Cpu001_NeverBlamesOurOwnCaptureDriver()
+    {
+        var stacks = new DpcStackDigest(500_000, 30_000, [new StackModule("ndiscap.sys", 22_000, 20_000, 73, 0, 18)], []);
+        var e = Fixture("healthy-desktop") with { Counters = [], Trace = new TraceDigest(120, null, null, [], stacks) };
+        Assert.DoesNotContain("ndiscap", new Cpu001DpcHog().Evaluate(e, T)?.Title ?? "");
+    }
+
     [Fact]
     public void Net001_NoDominantSource_DoesNotNameOne()
     {

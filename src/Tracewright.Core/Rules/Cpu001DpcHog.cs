@@ -8,7 +8,9 @@ public sealed class Cpu001DpcHog : IRule
     /// <summary>Found on the lab VM (Windows 11 24H2): a 5000 pkt/s storm's DPC time landed in ExecutionContext.sys and
     /// the ISR time in ndis.sys, not in the NIC driver: NDIS owns the routines and calls the miniport.</summary>
     public static readonly IReadOnlySet<string> Dispatchers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        { "ndis.sys", "executioncontext.sys", "ntoskrnl.exe", "ntkrnlmp_hotpatch.exe", "hal.dll", "wdf01000.sys", "storport.sys", "acpi.sys" };
+        { "ndis.sys", "executioncontext.sys", "ntoskrnl.exe", "ntkrnlmp_hotpatch.exe", "hal.dll", "wdf01000.sys", "storport.sys", "acpi.sys",
+          // Tracewright's own packet capture drivers: their cost is the observer effect, never the user's problem.
+          "ndiscap.sys", "pktmon.sys" };
 
     public string Id => "CPU-001";
 

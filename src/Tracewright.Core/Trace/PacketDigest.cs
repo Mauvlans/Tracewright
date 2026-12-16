@@ -11,7 +11,7 @@ public record PacketSource(string Source, string Mac, string Protocol, double Pp
 /// <param name="TotalFrames">Frames received (sent by other machines). Frames this PC sent are excluded, so rates match
 /// PerfMon's "Packets Received" counters; pktmon itself records both directions without a direction flag.</param>
 public record PacketDigest(double WindowSeconds, long TotalFrames, long NonUnicastFrames, double NonUnicastPps, double UnicastPps,
-    IReadOnlyList<PacketSource> Sources, long SentFramesExcluded = 0)
+    IReadOnlyList<PacketSource> Sources, long SentFramesExcluded = 0, string Method = "pktmon")
 {
     public const int MaxSources = 10;
 

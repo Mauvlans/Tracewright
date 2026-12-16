@@ -43,7 +43,7 @@ public sealed class Net001NonUnicastStorm : IRule
         {
             // No counter evidence (e.g. tw analyze on an external capture): the packet trace alone can show the storm.
             if (packets is null || packets.NonUnicastPps <= t.Net001.NonUnicastPps) return null;
-            items.Add(new EvidenceItem("Non-unicast packets/sec (packet trace)", packets.NonUnicastPps, t.Net001.NonUnicastPps, "Trace: pktmon"));
+            items.Add(new EvidenceItem("Non-unicast packets/sec (packet trace)", packets.NonUnicastPps, t.Net001.NonUnicastPps, "Trace: " + packets.Method));
         }
         var where = adapters.Count > 0 ? $" on {string.Join(", ", adapters)}" : "";
         var title = $"Non-unicast storm{where}";
@@ -51,7 +51,7 @@ public sealed class Net001NonUnicastStorm : IRule
         {
             foreach (var s in packets.Sources.Take(3).Where(s => s.SharePercent >= 1))
                 items.Add(new EvidenceItem($"Non-unicast share from {s.Source} ({s.Protocol}, {s.Pps:0} pkt/s captured)", s.SharePercent,
-                    t.Net001.TopSourceSharePercent, "Trace: pktmon"));
+                    t.Net001.TopSourceSharePercent, "Trace: " + packets.Method));
             var top = packets.Sources[0];
             if (top.SharePercent >= t.Net001.TopSourceSharePercent) title += $" from {top.Source} ({top.Protocol})";
         }

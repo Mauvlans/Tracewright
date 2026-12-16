@@ -17,7 +17,8 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
         var etl = Path.Combine(dir, "kernel.etl");
         var pktEtl = Path.Combine(dir, "packets.etl");
         var pcap = Path.Combine(dir, "packets.pcapng");
-        bool wprOn = false, pktOn = false, wprStopped = false, pktStopped = false;
+        bool wprOn = false, pktOn = false, wprStopped = false, pktStopped = false, ndisOn = false, ndisStopped = false;
+        var ndisEtl = Path.Combine(dir, "packets-ndis.etl");
         var pktClock = new System.Diagnostics.Stopwatch();
         try
         {
@@ -46,10 +47,26 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
             }
             if (pktBusy)
             {
-                var log = pktStatus.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("Log file:", StringComparison.OrdinalIgnoreCase));
-                log = log is null ? null : System.Text.RegularExpressions.Regex.Replace(log, @"\s+", " ");
-                notes.Add("Packet Monitor (pktmon) is already in use by another capture" + (log is null ? "" : $" ({log})") +
-                    "; run 'pktmon stop' in an admin prompt to include the packet trace");
+                // Never stop someone else's pktmon (on Adam's PC it is Microsoft Defender for Endpoint: filters named
+                // "SenseNdr"). Use the separate NDIS capture driver via netsh trace instead; verified to coexist.
+                var owner = pktStatus.Contains("SenseNdr", StringComparison.OrdinalIgnoreCase) ? "Microsoft Defender for Endpoint" : "another tool";
+                try
+                {
+                    var netshStatus = await Run("netsh.exe", "trace show status", ct, ok: [0, 1]);
+                    if (!netshStatus.Contains("no trace session", StringComparison.OrdinalIgnoreCase) &&
+                        !netshStatus.Contains("There is no trace", StringComparison.OrdinalIgnoreCase))
+                        notes.Add($"pktmon is in use by {owner} and a netsh trace session is already running; packet trace skipped");
+                    else
+                    {
+                        WriteLock();
+                        await Run("netsh.exe", $"trace start capture=yes report=disabled correlation=disabled packettruncatebytes={PktSizeBytes} " +
+                            $"maxsize={PktFileMb} overwrite=yes tracefile=\"{ndisEtl}\"", ct, timeoutMs: 120_000);
+                        ndisOn = true;
+                        pktClock.Start();
+                        notes.Add($"pktmon is in use by {owner} (left untouched); packets captured with the NDIS capture driver instead");
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { notes.Add("NDIS packet capture could not start: " + ex.Message); }
             }
             else try
             {
@@ -62,6 +79,7 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
             await Task.Delay(window, ct);
 
             if (pktOn) { await Run("pktmon.exe", "stop", CancellationToken.None); pktClock.Stop(); pktStopped = true; }
+            if (ndisOn) { await Run("netsh.exe", "trace stop", CancellationToken.None, timeoutMs: 600_000); pktClock.Stop(); ndisStopped = true; }
             if (wprOn) { await Run("wpr.exe", $"-stop \"{etl}\"", CancellationToken.None, timeoutMs: 600_000); wprStopped = true; }
 
             DpcIsrDigest? dpc = null;
@@ -82,9 +100,18 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
                     packets = PacketDigest.FromFrames(PcapngReader.ReadFrames(fs), Math.Round(pktClock.Elapsed.TotalSeconds, 1), localMacs);
                 }
                 catch (Exception ex) { notes.Add("packet trace could not be read: " + ex.Message); }
+            if (ndisStopped)
+                try
+                {
+                    var frames = EtlNdisCapReader.ReadFrames(ndisEtl, out _);
+                    var localMacs = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                        .Select(n => n.GetPhysicalAddress().ToString()).Where(m => m.Length == 12);
+                    packets = PacketDigest.FromFrames(frames, Math.Round(pktClock.Elapsed.TotalSeconds, 1), localMacs) with { Method = "NDIS capture (netsh trace)" };
+                }
+                catch (Exception ex) { notes.Add("NDIS packet trace could not be read: " + ex.Message); }
             if (dpc is not null) notes.AddRange(dpc.Notes);
             if (keepRawIn is not null)
-                foreach (var f in new[] { etl, pktEtl, pcap }.Where(File.Exists))
+                foreach (var f in new[] { etl, pktEtl, pcap, ndisEtl }.Where(File.Exists))
                     File.Move(f, Path.Combine(keepRawIn, Path.GetFileName(f)), overwrite: true);
             if (stacks is not null) notes.AddRange(stacks.Notes);
             return new TraceDigest(window.TotalSeconds, dpc, packets, notes, stacks);
@@ -99,6 +126,7 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
         {
             if (pktOn && !pktStopped) try { await Run("pktmon.exe", "stop", CancellationToken.None); } catch { }
             if (wprOn && !wprStopped) try { await Run("wpr.exe", "-cancel", CancellationToken.None); } catch { }
+            if (ndisOn && !ndisStopped) try { await Run("netsh.exe", "trace stop", CancellationToken.None, timeoutMs: 600_000); } catch { }
             try { Directory.Delete(dir, recursive: true); } catch { }
             try { File.Delete(LockPath); } catch { }
         }
@@ -126,6 +154,8 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
             await Run("wpr.exe", "-cancel", ct, ok: [0, 1, unchecked((int)0xc5583001), unchecked((int)0xc5580012)]);
             var status = await Run("pktmon.exe", "status", ct, ok: [0, 1]);
             if (status.Contains("tracewright-", StringComparison.OrdinalIgnoreCase)) await Run("pktmon.exe", "stop", ct, ok: [0, 1]);
+            var netsh = await Run("netsh.exe", "trace show status", ct, ok: [0, 1]);
+            if (netsh.Contains("tracewright-", StringComparison.OrdinalIgnoreCase)) await Run("netsh.exe", "trace stop", ct, ok: [0, 1], timeoutMs: 600_000);
             foreach (var d in Directory.EnumerateDirectories(Path.GetTempPath(), "tracewright-*"))
                 try { Directory.Delete(d, recursive: true); } catch { }
             File.Delete(LockPath);
