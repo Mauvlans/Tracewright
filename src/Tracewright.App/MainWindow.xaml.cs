@@ -168,10 +168,11 @@ public partial class MainWindow : Window
         var progress = new Progress<RunEvent>(OnRunEvent);
         var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
             new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
-            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")));
+            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir));
         try
         {
             var token = cts.Token;
+            await WindowsTraceCollector.CleanupOrphansAsync(token);
             var result = await Task.Run(() => orchestrator.RunAsync(new DiagnoseRequest(p.Id, depth), progress, token));
             ShowReport(result.Report, result.RunDir);
             Navigate("Findings");
@@ -269,6 +270,22 @@ public partial class MainWindow : Window
                 (w.AcceleratorPercent > 0 ? $", GPU/NPU {w.AcceleratorPercent:0.#}%" : "") + (w.CloudServices.Count > 0 ? $", talks to {string.Join(", ", w.CloudServices)}" : "")).ToArray();
         }
         else AiRunCard.Visibility = Visibility.Collapsed;
+        if (r.Trace is { } tr && (tr.DpcIsr is not null || tr.Packets is not null))
+        {
+            TraceCard.Visibility = Visibility.Visible;
+            TraceTitle.Text = $"Kernel trace · {tr.WindowSeconds:0} s";
+            TraceDrivers.ItemsSource = tr.DpcStacks is { DpcIsrSamples: > 0 } st
+                ? st.Modules.Where(m => !Cpu001DpcHog.Dispatchers.Contains(m.Module)).Take(5).Select(m =>
+                    $"{m.Module}: on {m.InclusivePercentOfDpcIsr:0.#}% of interrupt-time stacks, up to {m.WorstCpuPercent:0.##}% of CPU {m.WorstCpu}").ToArray()
+                : tr.DpcIsr is null ? new[] { "Not captured" }
+                : tr.DpcIsr.Drivers.Where(d => d.Count > 0).Take(5).Select(d =>
+                    $"{d.Module}: {d.WorstCpuPercent:0.##}% of CPU {d.WorstCpu} (longest single call {d.LongestUs:0} µs)" +
+                    (Cpu001DpcHog.Dispatchers.Contains(d.Module) ? " · Windows dispatch: runs other drivers' work" : "")).DefaultIfEmpty("No DPC/ISR activity recorded").ToArray();
+            TraceSources.ItemsSource = tr.Packets is null ? new[] { "Not captured: " + string.Join("; ", tr.Notes) }
+                : tr.Packets.Sources.Take(5).Select(s => $"{s.Source} ({s.Protocol}): {s.Pps:#,0.#} packets/s, {s.SharePercent:0.#}% of all broadcast/multicast")
+                    .DefaultIfEmpty($"No broadcast/multicast received ({tr.Packets.UnicastPps:#,0.#} normal packets/s)").ToArray();
+        }
+        else TraceCard.Visibility = Visibility.Collapsed;
         GapsCard.Visibility = r.Gaps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         OpenFolderButton.Visibility = CopyJsonButton.Visibility = Visibility.Visible;
     }
@@ -286,6 +303,7 @@ public partial class MainWindow : Window
         FindingCards.ItemsSource = null;
         GapsCard.Visibility = Visibility.Collapsed;
         AiRunCard.Visibility = Visibility.Collapsed;
+        TraceCard.Visibility = Visibility.Collapsed;
         OpenFolderButton.Visibility = CopyJsonButton.Visibility = Visibility.Collapsed;
     }
 
@@ -368,7 +386,7 @@ public partial class MainWindow : Window
         HistoryGrid.ItemsSource = runs.Select(r => new HistoryRow(r, r.When,
             playbooks.FirstOrDefault(p => p.Id == r.Report.Symptom)?.Title ?? r.Report.Symptom,
             Verdict.From(r.Report.ExitCode).Title,
-            r.Report.Findings.Count == 0 ? "–" : string.Join("; ", r.Report.Findings.Select(f => RuleExplanations.For(f.RuleId).Headline)))).ToArray();
+            r.Report.Findings.Count == 0 ? "–" : string.Join("; ", r.Report.Findings.Select(f => RuleExplanations.For(f).Headline)))).ToArray();
         HistoryMeta.Text = runs.Count == 0 ? "No investigations yet." : $"{runs.Count} past investigation(s) on this PC. Double-click one to open its findings.";
     }
 
@@ -398,7 +416,8 @@ public partial class MainWindow : Window
 
 public sealed record DepthOption(string Key, TimeSpan Duration)
 {
-    public override string ToString() => $"{CultureInfo.CurrentCulture.TextInfo.ToTitleCase(Key)} · about {Math.Ceiling(Duration.TotalMinutes):0} min";
+    public override string ToString() => $"{CultureInfo.CurrentCulture.TextInfo.ToTitleCase(Key)} · about {Math.Ceiling(Duration.TotalMinutes):0} min" +
+        (Key.Equals("quick", StringComparison.OrdinalIgnoreCase) ? " · counters only" : " · adds a kernel + packet trace");
 }
 
 public sealed class AiRow(AiWorkload w)
@@ -418,7 +437,7 @@ public sealed record HistoryRow(PastRun Run, DateTime When, string Symptom, stri
 
 public sealed class FindingVm(Finding f, Brush tone)
 {
-    private readonly Explanation x = RuleExplanations.For(f.RuleId);
+    private readonly Explanation x = RuleExplanations.For(f);
     public Brush ToneBrush { get; } = tone;
     public string KindLabel { get; } = f.Kind switch { FindingKind.Cause => "ROOT CAUSE", FindingKind.Contributing => "CONTRIBUTING", _ => "RULED OUT" };
     public string ConfidenceLabel { get; } = $"Confidence {f.Confidence} of 5 · rule {f.RuleId}";

@@ -38,7 +38,23 @@ public sealed class Net001NonUnicastStorm : IRule
                         t.Net001.RatioToUnicast, source));
             }
         }
-        return items.Count == 0 ? null : new Finding(Id,
-            $"Non-unicast storm on {string.Join(", ", adapters)}", FindingKind.Cause, 3, items);
+        var packets = e.Trace?.Packets;
+        if (items.Count == 0)
+        {
+            // No counter evidence (e.g. tw analyze on an external capture): the packet trace alone can show the storm.
+            if (packets is null || packets.NonUnicastPps <= t.Net001.NonUnicastPps) return null;
+            items.Add(new EvidenceItem("Non-unicast packets/sec (packet trace)", packets.NonUnicastPps, t.Net001.NonUnicastPps, "Trace: " + packets.Method));
+        }
+        var where = adapters.Count > 0 ? $" on {string.Join(", ", adapters)}" : "";
+        var title = $"Non-unicast storm{where}";
+        if (packets is { Sources.Count: > 0 })
+        {
+            foreach (var s in packets.Sources.Take(3).Where(s => s.SharePercent >= 1))
+                items.Add(new EvidenceItem($"Non-unicast share from {s.Source} ({s.Protocol}, {s.Pps:0} pkt/s captured)", s.SharePercent,
+                    t.Net001.TopSourceSharePercent, "Trace: " + packets.Method));
+            var top = packets.Sources[0];
+            if (top.SharePercent >= t.Net001.TopSourceSharePercent) title += $" from {top.Source} ({top.Protocol})";
+        }
+        return new Finding(Id, title, FindingKind.Cause, 3, items);
     }
 }

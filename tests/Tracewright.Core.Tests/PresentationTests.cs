@@ -167,4 +167,17 @@ public class PresentationTests : IDisposable
 
     [Fact]
     public void RunHistory_MissingRoot_Empty() => Assert.Empty(RunHistory.Load(Path.Combine(root, "nope")));
+
+    [Fact]
+    public void FindingSpecific_NamesSenderAndDriver_InPlainWords()
+    {
+        var storm = RuleExplanations.For(new Tracewright.Core.Model.Finding("NET-001", "Non-unicast storm on Ethernet from 192.168.1.61 (SSDP)", Tracewright.Core.Model.FindingKind.Cause, 3, []));
+        Assert.Equal("192.168.1.61 is flooding your network with SSDP traffic", storm.Headline);
+        Assert.Contains(storm.WhatToDo, s => s.Contains("192.168.1.61") && s.Contains("router"));
+        var hog = RuleExplanations.For(new Tracewright.Core.Model.Finding("CPU-001", "DPC/ISR hogging on CPU 3 by vpnflt.sys", Tracewright.Core.Model.FindingKind.Cause, 3, []));
+        Assert.Equal("vpnflt.sys is keeping a CPU core busy with interrupts", hog.Headline);
+        var plain = RuleExplanations.For(new Tracewright.Core.Model.Finding("NET-001", "Non-unicast storm on Ethernet", Tracewright.Core.Model.FindingKind.Cause, 3, []));
+        Assert.Equal(RuleExplanations.For("NET-001"), plain);
+        Assert.DoesNotContain(plain.WhatToDo, s => s.Contains("future version"));
+    }
 }

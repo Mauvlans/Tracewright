@@ -8,19 +8,24 @@ public record PacketSource(string Source, string Mac, string Protocol, double Pp
     IReadOnlyDictionary<string, long> Protocols);
 
 /// <summary>Aggregate counts only: no payload, no unicast addresses, no frame bytes.</summary>
+/// <param name="TotalFrames">Frames received (sent by other machines). Frames this PC sent are excluded, so rates match
+/// PerfMon's "Packets Received" counters; pktmon itself records both directions without a direction flag.</param>
 public record PacketDigest(double WindowSeconds, long TotalFrames, long NonUnicastFrames, double NonUnicastPps, double UnicastPps,
-    IReadOnlyList<PacketSource> Sources)
+    IReadOnlyList<PacketSource> Sources, long SentFramesExcluded = 0, string Method = "pktmon")
 {
     public const int MaxSources = 10;
 
-    public static PacketDigest FromFrames(IEnumerable<ReadOnlyMemory<byte>> frames, double windowSeconds)
+    public static PacketDigest FromFrames(IEnumerable<ReadOnlyMemory<byte>> frames, double windowSeconds, IEnumerable<string>? localMacs = null)
     {
-        long total = 0, nonUnicast = 0;
+        var local = new HashSet<string>((localMacs ?? []).Select(NormalizeMac), StringComparer.Ordinal);
+        long total = 0, nonUnicast = 0, sent = 0;
         var bySource = new Dictionary<string, (string Mac, Dictionary<string, long> Protocols)>(StringComparer.Ordinal);
         foreach (var f in frames)
         {
             var b = f.Span;
             if (b.Length < 14) continue;
+            var srcMac = Convert.ToHexString(b.Slice(6, 6));
+            if (local.Contains(srcMac)) { sent++; continue; }
             total++;
             if ((b[0] & 1) == 0) continue; // group bit clear → unicast
             nonUnicast++;
@@ -40,8 +45,11 @@ public record PacketDigest(double WindowSeconds, long TotalFrames, long NonUnica
                     Math.Round(100.0 * frames / nonUnicast, 1), frames, ordered.ToDictionary(p => p.Key, p => p.Value));
             })
             .OrderByDescending(s => s.Frames).ThenBy(s => s.Source, StringComparer.Ordinal).Take(MaxSources).ToArray();
-        return new PacketDigest(windowSeconds, total, nonUnicast, Math.Round(nonUnicast / w, 1), Math.Round((total - nonUnicast) / w, 1), sources);
+        return new PacketDigest(windowSeconds, total, nonUnicast, Math.Round(nonUnicast / w, 1), Math.Round((total - nonUnicast) / w, 1), sources, sent);
     }
+
+    /// <summary>"52-54-00-11-22-33", "52:54:00:11:22:33" or "525400112233" → "525400112233".</summary>
+    public static string NormalizeMac(string mac) => new string(mac.Where(Uri.IsHexDigit).ToArray()).ToUpperInvariant();
 
     private static (string? Source, string Protocol) Classify(ReadOnlySpan<byte> b)
     {
@@ -84,6 +92,7 @@ public record PacketDigest(double WindowSeconds, long TotalFrames, long NonUnica
         67 or 68 => "DHCP",
         546 or 547 => "DHCPv6",
         3702 => "WS-Discovery",
+        10001 => "Ubiquiti discovery",
         _ => $"UDP {port}",
     };
 }

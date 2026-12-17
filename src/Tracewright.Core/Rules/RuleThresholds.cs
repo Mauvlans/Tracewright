@@ -21,6 +21,7 @@ public sealed record RuleThresholds
         if (thresholds is null || thresholds.Net001 is null || thresholds.Cpu001 is null ||
             thresholds.Net005 is null || thresholds.Gate is null ||
             !Positive(thresholds.Net001.NonUnicastPps) || !Positive(thresholds.Net001.RatioToUnicast) ||
+            !Positive(thresholds.Net001.TopSourceSharePercent) ||
             !Positive(thresholds.Cpu001.DpcPercent) || !Positive(thresholds.Net005.RetransPerSec) ||
             !Positive(thresholds.Gate.Minutes) || thresholds.Gate.Minutes >= TimeSpan.MaxValue.TotalMinutes ||
             thresholds.Ai001 is null || !Positive(thresholds.Ai001.CpuPercent) || !Positive(thresholds.Ai001.MemoryPercent) ||
@@ -36,6 +37,8 @@ public sealed record Net001Thresholds
 {
     public double NonUnicastPps { get; init; } = 1000;
     public double RatioToUnicast { get; init; } = 0.5;
+    /// <summary>With a packet trace: name the top source in the title when it sends at least this share of non-unicast.</summary>
+    public double TopSourceSharePercent { get; init; } = 50;
 }
 
 public sealed record Cpu001Thresholds

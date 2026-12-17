@@ -85,6 +85,53 @@ public class OrchestratorTests : IDisposable
         Assert.Contains(events, ev => ev.Message.StartsWith("AI workloads: 1 found"));
     }
 
+    private sealed class FakeTrace(Tracewright.Core.Trace.TraceDigest d) : Tracewright.Core.Trace.ITraceCollector
+    {
+        public int Calls; public TimeSpan Window; public string? Keep;
+        public Task<Tracewright.Core.Trace.TraceDigest> CaptureAsync(TimeSpan window, string? keepRawIn, CancellationToken ct)
+        { Calls++; Window = window; Keep = keepRawIn; return Task.FromResult(d); }
+    }
+
+    private DiagnoseOrchestrator WithTrace(Evidence e, FakeTrace t) => new(new FakeInventory(e.Inventory), new FakeSampler(e.Counters),
+        new FakeUptime(e.Uptime), RuleCatalog.CreateEngine(), new RunStore(root), Path.Combine(AppContext.BaseDirectory, "content"), null, t);
+
+    [Fact]
+    public async Task Standard_RunsTrace_SameWindow_StormSourceInTitle_Schema2()
+    {
+        var src = new Tracewright.Core.Trace.PacketSource("192.168.1.61", "02:00:00:00:00:3d", "SSDP", 4600, 92, 1, new Dictionary<string, long> { ["SSDP"] = 1 });
+        var t = new FakeTrace(new Tracewright.Core.Trace.TraceDigest(120, new(120, 8, 3, [], []), new(120, 1, 1, 5000, 0, [src]), []));
+        var events = new List<RunEvent>();
+        var r = await WithTrace(Fixture("nov-storm"), t).RunAsync(new DiagnoseRequest("network-slow", "standard", KeepTrace: true), new SyncProgress(events.Add), default);
+        Assert.Equal(1, t.Calls);
+        Assert.Equal(TimeSpan.FromSeconds(120), t.Window);
+        Assert.Equal(r.RunDir, t.Keep);
+        Assert.Equal("2", r.Evidence.SchemaVersion);
+        Assert.EndsWith("from 192.168.1.61 (SSDP)", Assert.Single(r.Findings, f => f.RuleId == "NET-001").Title);
+        Assert.Contains(events, ev => ev.Message.StartsWith("Kernel trace: no DPC/ISR activity · top non-unicast 192.168.1.61 (SSDP) 92%"));
+    }
+
+    [Fact]
+    public async Task Quick_NeverTraces()
+    {
+        var t = new FakeTrace(new(60, null, null, []));
+        var r = await WithTrace(Fixture("healthy-desktop"), t).RunAsync(new DiagnoseRequest("network-slow", "quick"), new Progress<RunEvent>(), default);
+        Assert.Equal(0, t.Calls);
+        Assert.Equal("1", r.Evidence.SchemaVersion);
+        Assert.Null(r.Evidence.Trace);
+    }
+
+    [Fact]
+    public async Task TraceFailure_IsNoted_ButNeverMakesHealthyInconclusive()
+    {
+        var t = new FakeTrace(new(120, null, null, ["Packet Monitor (pktmon) is already in use by another capture"]));
+        var events = new List<RunEvent>();
+        var r = await WithTrace(Fixture("healthy-desktop"), t).RunAsync(new DiagnoseRequest("network-slow", "standard"), new SyncProgress(events.Add), default);
+        Assert.Equal(0, r.ExitCode);
+        Assert.Empty(r.Evidence.Gaps!);
+        Assert.Contains("already in use", r.Report.Trace!.Notes.Single());
+        Assert.Contains(events, ev => ev.Message.StartsWith("Kernel trace: not captured") && ev.Warning);
+    }
+
     private sealed class SyncProgress(Action<RunEvent> a) : IProgress<RunEvent> { public void Report(RunEvent v) => a(v); }
 
     [Fact]

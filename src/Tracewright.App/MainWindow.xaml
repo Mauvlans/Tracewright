@@ -188,6 +188,19 @@
                 </ItemsControl>
               </StackPanel>
             </Border>
+            <Border x:Name="TraceCard" Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock x:Name="TraceTitle" FontWeight="SemiBold"/>
+                <TextBlock Text="Drivers using the most interrupt (DPC/ISR) time" Style="{StaticResource Subtle}" FontSize="12" Margin="0,8,0,2"/>
+                <ItemsControl x:Name="TraceDrivers">
+                  <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat=• {0}}" Style="{StaticResource Subtle}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Who sent broadcast/multicast traffic to this PC" Style="{StaticResource Subtle}" FontSize="12" Margin="0,8,0,2"/>
+                <ItemsControl x:Name="TraceSources">
+                  <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat=• {0}}" Style="{StaticResource Subtle}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
             <Border x:Name="GapsCard" Style="{StaticResource Card}" Visibility="Collapsed">
               <StackPanel>
                 <TextBlock Text="Evidence that couldn't be collected" FontWeight="SemiBold"/>

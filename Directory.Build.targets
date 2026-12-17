@@ -1,0 +1,9 @@
+<Project>
+  <!-- TraceEvent ships native helpers we don't use: msdia140/Dia2Lib (symbol resolution; redistribution unverified,
+       spec §10) and KernelTraceControl (live kernel sessions / merging). Tracewright only reads ETL files. -->
+  <Target Name="TracewrightDropTraceEventNatives" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Remove="@(None)" Condition="'%(Filename)%(Extension)' == 'msdia140.dll' Or '%(Filename)%(Extension)' == 'Dia2Lib.dll' Or '%(Filename)' == 'KernelTraceControl' Or '%(Filename)' == 'KernelTraceControl.Win61'" />
+    </ItemGroup>
+  </Target>
+</Project>

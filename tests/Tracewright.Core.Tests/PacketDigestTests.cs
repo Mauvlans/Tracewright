@@ -119,6 +119,7 @@ public class PacketDigestTests
     [InlineData(138, "NetBIOS")]
     [InlineData(67, "DHCP")]
     [InlineData(3702, "WS-Discovery")]
+    [InlineData(10001, "Ubiquiti discovery")]
     [InlineData(9999, "UDP 9999")]
     public void Digest_ClassifiesWellKnownPorts(int port, string protocol)
     {
@@ -158,6 +159,16 @@ public class PacketDigestTests
         Assert.Equal("192.168.1.15", top.Source);
         Assert.Equal("SSDP", top.Protocol);
         Assert.Equal(new Dictionary<string, long> { ["SSDP"] = 20, ["ARP"] = 15 }, top.Protocols);
+    }
+
+    [Fact] // found on the VM: pktmon records both directions with no direction flag; the PC's own ARP showed up as a source
+    public void Digest_ExcludesFramesThisPcSent_SoRatesMatchReceivedCounters()
+    {
+        var frames = new[] { Arp(PcMac, "192.168.1.20"), Arp(PcMac, "192.168.1.20"), Arp(Mac(1), "192.168.1.1"), Udp4(Mac(1), PcMac, "192.168.1.20", "8.8.8.8", 443) };
+        var d = PacketDigest.FromFrames(frames.Select(f => (ReadOnlyMemory<byte>)f), 1, ["52-54-00-11-22-33"]);
+        Assert.Equal(1, d.TotalFrames);
+        Assert.Equal(3, d.SentFramesExcluded);
+        Assert.Equal("192.168.1.1", Assert.Single(d.Sources).Source);
     }
 
     [Fact]
