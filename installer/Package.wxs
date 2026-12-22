@@ -7,7 +7,6 @@
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/Mauvlans/Tracewright" />
     <Property Id="ARPHELPLINK" Value="https://github.com/Mauvlans/Tracewright/blob/main/TESTING.md" />
-    <Property Id="ARPNOMODIFY" Value="1" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Tracewright" />
