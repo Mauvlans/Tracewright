@@ -5,6 +5,11 @@ namespace Tracewright.Core.Trace;
 /// unencrypted LLC/SNAP data frame (management/control, null-data, A-MSDU, protected payloads).</summary>
 public static class Wifi80211
 {
+    /// <summary>True when a frame labelled Ethernet is really an 802.11 data frame: some Wi-Fi drivers hand pktmon
+    /// raw 802.11 under link type 1. Requires a data-frame control field AND an LLC/SNAP header exactly where 802.11
+    /// puts it; for a real Ethernet frame those bytes are inside the IP header, so a false match is implausible.</summary>
+    public static bool Looks80211(ReadOnlySpan<byte> f) => ToEthernet(f) is not null;
+
     public static byte[]? ToEthernet(ReadOnlySpan<byte> f)
     {
         if (f.Length < 24) return null;
@@ -12,7 +17,8 @@ public static class Wifi80211
         if (((fc >> 2) & 3) != 2) return null;            // not a data frame
         var subtype = (fc >> 4) & 0xF;
         if ((subtype & 0x4) != 0) return null;             // null / QoS-null: no payload
-        if ((fc & 0x4000) != 0) return null;               // protected: payload still encrypted
+        // The "protected" bit stays set after the NIC decrypts (seen on a MediaTek Wi-Fi 7 laptop), so it is not a reason
+        // to reject; a still-encrypted payload fails the LLC/SNAP check below instead.
         bool toDs = (fc & 0x100) != 0, fromDs = (fc & 0x200) != 0;
         var hdr = toDs && fromDs ? 30 : 24;
         var qos = (subtype & 0x8) != 0;

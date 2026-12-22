@@ -8,6 +8,24 @@ public sealed class PcapngStats
 {
     public long EthernetFrames { get; internal set; }
     public long WifiFramesConverted { get; internal set; }
+    /// <summary>Wi-Fi frames pktmon recorded twice (same transmitter, addresses and sequence number).</summary>
+    public long WifiDuplicatesDropped { get; internal set; }
+
+    // pktmon on a MediaTek Wi-Fi 7 laptop recorded almost every received 802.11 frame twice, usually back to back and
+    // always within ~1000 frames; deduping on addresses + sequence control brought 24.5 pkt/s down to PerfMon's 12.
+    private const int WifiWindow = 1024;
+    private readonly Queue<string> wifiOrder = new();
+    private readonly HashSet<string> wifiSeen = new();
+
+    internal bool SeenWifi(ReadOnlySpan<byte> f)
+    {
+        var key = Convert.ToHexString(f[4..24]); // a1, a2, a3, sequence control
+        if (wifiSeen.Contains(key)) { WifiDuplicatesDropped++; return true; }
+        wifiSeen.Add(key);
+        wifiOrder.Enqueue(key);
+        if (wifiOrder.Count > WifiWindow) wifiSeen.Remove(wifiOrder.Dequeue());
+        return false;
+    }
     public Dictionary<ushort, long> SkippedByLinkType { get; } = new();
     public long Skipped => SkippedByLinkType.Values.Sum();
 }
@@ -95,14 +113,20 @@ public static class PcapngReader
                 // address, and the header checksum must also match), so this test does not misfire on real traffic.
                 Skip(st, 228);
                 return null;
+            case LinkEthernet when Wifi80211.ToEthernet(frame.Span) is { } wifi:
+                if (st.SeenWifi(frame.Span)) return null;
+                st.WifiFramesConverted++;
+                return wifi;
             case LinkEthernet:
                 st.EthernetFrames++;
                 return frame;
             case 105 when Wifi80211.ToEthernet(frame.Span) is { } a:
+                if (st.SeenWifi(frame.Span)) return null;
                 st.WifiFramesConverted++;
                 return a;
             case 127 when frame.Length >= 4 && BinaryPrimitives.ReadUInt16LittleEndian(frame.Span[2..]) is var rt && rt < frame.Length &&
                           Wifi80211.ToEthernet(frame.Span[rt..]) is { } b:
+                if (st.SeenWifi(frame.Span[rt..])) return null;
                 st.WifiFramesConverted++;
                 return b;
             default:

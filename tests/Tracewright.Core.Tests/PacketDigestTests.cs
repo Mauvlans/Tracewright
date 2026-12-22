@@ -78,14 +78,34 @@ public class PacketDigestTests
     }
 
     /// <summary>Ethernet II frame → the 802.11 data frame an AP sends (FromDS): a1=DA, a2=BSSID, a3=SA, LLC/SNAP.</summary>
-    private static byte[] Wifi(byte[] eth, bool qos = false, bool protectedFrame = false)
+    private static byte[] Wifi(byte[] eth, bool qos = false, bool protectedFrame = false, byte extraFlags = 0, int seq = 1)
     {
-        var f = new List<byte> { (byte)(qos ? 0x88 : 0x08), (byte)(0x02 | (protectedFrame ? 0x40 : 0)), 0, 0 };
-        f.AddRange(eth[..6]); f.AddRange(Mac(250)); f.AddRange(eth[6..12]); f.AddRange([0x10, 0x00]);
+        var f = new List<byte> { (byte)(qos ? 0x88 : 0x08), (byte)(0x02 | (protectedFrame ? 0x40 : 0) | extraFlags), 0, 0 };
+        f.AddRange(eth[..6]); f.AddRange(Mac(250)); f.AddRange(eth[6..12]); f.AddRange([(byte)(seq << 4), (byte)(seq >> 4)]);
         if (qos) f.AddRange([0x00, 0x00]);
         f.AddRange([0xAA, 0xAA, 0x03, 0, 0, 0, eth[12], eth[13]]);
         f.AddRange(eth[14..]);
         return f.ToArray();
+    }
+
+    [Fact] // MediaTek Wi-Fi 7 laptop: pktmon wrote decrypted 802.11 frames (FC 08 62: FromDS+MoreData+Protected) as link type 1
+    public void Reader_80211UnderEthernetLinkType_DecryptedButProtectedBit_IsConverted()
+    {
+        var ssdp = Udp4(SsdpMac, Mac(61), "192.168.1.61", "239.255.255.250", 1900);
+        var bcast = Arp(Mac(7), "192.168.1.7");
+        var stats = new PcapngStats();
+        // Each received frame recorded twice, as pktmon did on the laptop; the twins must count once.
+        var frames = Enumerable.Range(0, 200).SelectMany(i => Times(2, Wifi(ssdp, protectedFrame: true, extraFlags: 0x20, seq: i)))
+            .Concat(Enumerable.Range(0, 100).SelectMany(i => Times(2, Wifi(bcast, qos: true, protectedFrame: true, seq: i))))
+            .Append(Udp4(SsdpMac, Mac(9), "192.168.1.9", "239.255.255.250", 1900));            // a real Ethernet frame (Hyper-V vSwitch)
+        var read = PcapngReader.ReadFrames(new MemoryStream(Pcapng(frames)), stats).ToArray();
+        Assert.Equal(300, stats.WifiFramesConverted);
+        Assert.Equal(300, stats.WifiDuplicatesDropped);
+        Assert.Equal(1, stats.EthernetFrames);
+        Assert.Equal(ssdp, read[0].ToArray());
+        var d = PacketDigest.FromFrames(read, 10);
+        Assert.Equal(30.1, d.NonUnicastPps);
+        Assert.Equal("192.168.1.61", d.Sources[0].Source);
     }
 
     [Fact] // Real laptop run: raw IPv4 (VPN tunnel) bytes were decoded as Ethernet and became fake "senders"
@@ -130,7 +150,7 @@ public class PacketDigestTests
     {
         var ssdp = Udp4(SsdpMac, Mac(61), "192.168.1.61", "239.255.255.250", 1900);
         var stats = new PcapngStats();
-        var read = PcapngReader.ReadFrames(new MemoryStream(Pcapng(Times(300, Wifi(ssdp, qos)), linkType: 105)), stats).ToArray();
+        var read = PcapngReader.ReadFrames(new MemoryStream(Pcapng(Enumerable.Range(0, 300).Select(i => Wifi(ssdp, qos, seq: i)), linkType: 105)), stats).ToArray();
         Assert.Equal(300, stats.WifiFramesConverted);
         Assert.Equal(ssdp, read[0].ToArray());
         var d = PacketDigest.FromFrames(read, 10);
@@ -147,7 +167,8 @@ public class PacketDigestTests
         var qosNull = new byte[] { 0xC8, 0x01, 0, 0 }.Concat(new byte[20]).ToArray();
         var stats = new PcapngStats();
         Assert.Single(PcapngReader.ReadFrames(new MemoryStream(Pcapng([radiotap], linkType: 127)), stats));
-        Assert.Empty(PcapngReader.ReadFrames(new MemoryStream(Pcapng([Wifi(arp, protectedFrame: true), qosNull], linkType: 105)), stats));
+        var encrypted = Wifi(arp, protectedFrame: true); encrypted[24] = 0x5c; // CCMP header where LLC would be
+        Assert.Empty(PcapngReader.ReadFrames(new MemoryStream(Pcapng([encrypted, qosNull], linkType: 105)), stats));
         Assert.Equal(2, stats.SkippedByLinkType[105]);
     }
 

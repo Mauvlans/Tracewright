@@ -116,7 +116,7 @@ analyze.SetHandler(ctx =>
             var secs = ctx.ParseResult.GetValueForOption(windowOpt) is > 0 and var s ? s : dpc?.WindowSeconds ?? 60;
             Tracewright.Core.Trace.PacketDigest? packets = null;
             if (pcap is not null) { using var fs = File.OpenRead(pcap); var pst = new Tracewright.Core.Trace.PcapngStats(); packets = Tracewright.Core.Trace.PacketDigest.FromFrames(Tracewright.Core.Trace.PcapngReader.ReadFrames(fs, pst), secs);
-                Console.WriteLine($"pcapng: {pst.EthernetFrames:N0} Ethernet, {pst.WifiFramesConverted:N0} Wi-Fi converted, " +
+                Console.WriteLine($"pcapng: {pst.EthernetFrames:N0} Ethernet, {pst.WifiFramesConverted:N0} Wi-Fi converted ({pst.WifiDuplicatesDropped:N0} duplicates dropped), " +
                     string.Join(", ", pst.SkippedByLinkType.Select(kv => $"{kv.Value:N0} skipped on {Tracewright.Core.Trace.PcapngReader.LinkName(kv.Key)} ({kv.Key})")) ); }
             evidence = new Evidence("2", DateTimeOffset.Now, TimeSpan.FromDays(1), false, [],
                 new InventorySnapshot([], [], [], [], new Dictionary<string, string>()), [], null,
