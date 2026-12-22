@@ -32,5 +32,10 @@ Date: 2026-12-22 · lab Windows 11 VM (8 vCPUs) · build from `feat/cpu-idle`
 
 ## Not yet proven
 - **IDLE-002 naming a real third-party driver:** only unit-tested with a synthetic stack digest. No lab driver busies kernel threads on demand.
-- **Keyboard/mouse detection in an interactive session:** the GUI runs were started through UI Automation, which counts as no input (0–1 s recorded). A person actually using the mouse during a run hasn't been tested.
+- **Keyboard/mouse detection in an interactive session:** proven on the maintainer's desktop (45 s recorded); see the field check below.
 - **The local explanation on this VM's CPU model** (`x86-64-v2-AES`): 1–3 minutes per explanation. The same model took 6.7–8.7 s on the maintainer's desktop. Slow explanations on CPUs without AVX2 are a real-world concern, not just a lab one.
+
+## Field check (maintainer's desktop, 0.10.0, run r-20261222-132911)
+- **Run:** standard depth, 16 CPUs, exit 0. Whole PC 8.3% (Tracewright excluded 0.15%). The busiest process was `QtWebEngineProcess.exe` at 0.19 cores. Corsair services (`Corsair.Service`, `CorsairCpuIdService`), WMI (`WmiPrvSE` plus `svchost` Winmgmt), Defender and the Defender for Endpoint sensor each used under 0.1 cores. No rule fired.
+- **Cross-check of the two measurements:** process CPU time put `System` at 0.089 cores. The kernel trace's System-thread samples (10,815 × 1 ms over 120 s) give 0.09 cores. They agree.
+- **Keyboard/mouse in use for 45 of 120 seconds.** The run was still reported healthy, which is wrong for an idle check. Fixed in 0.10.1: more than 20% in use now adds a gap, so the result is inconclusive with a "run it again and leave the PC alone" note (unit-tested).

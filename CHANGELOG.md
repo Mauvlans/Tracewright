@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.10.1
+- cpu-idle: if the keyboard or mouse was used for more than 20% of the check, a quiet result is reported as inconclusive (exit 20) with "the PC was in use for N of M seconds", instead of healthy. Found on the maintainer's desktop: 45 of 120 seconds in use.
+
 ## 0.10.0 (High CPU while idle)
 - New symptom `cpu-idle`. It names the process (and the services inside svchost) keeping the CPU busy, with plain-words names for Windows Update, Search indexing, Defender, OneDrive, memory compression and others. At standard depth, the kernel trace names the driver behind a busy "System" process.
 - Rules IDLE-001 (busy process) and IDLE-002 (kernel threads). Recommendations only, no automatic changes.
