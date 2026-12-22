@@ -54,7 +54,7 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-            <TextBlock Style="{StaticResource Subtle}" FontSize="12" Text="More symptoms (UI stutter, high CPU at idle, slow app start) are coming in later versions."/>
+            <TextBlock Style="{StaticResource Subtle}" FontSize="12" Text="More symptoms (slow or blurry remote screen, slow app start) are coming in later versions."/>
             <TextBlock Text="How thorough?" Style="{StaticResource Section}"/>
             <ComboBox x:Name="Depth" Width="320" HorizontalAlignment="Left"/>
             <Border x:Name="UptimeInfo" Style="{StaticResource Card}" Margin="0,24,0,0">
@@ -118,12 +118,12 @@
             <StackPanel Grid.Column="2">
               <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                 <StackPanel>
-                  <TextBlock Text="Broadcast/multicast packets per second" Style="{StaticResource Subtle}" FontSize="12"/>
+                  <TextBlock x:Name="Tile1Label" Text="Broadcast/multicast packets per second" Style="{StaticResource Subtle}" FontSize="12"/>
                   <TextBlock x:Name="TileNonUnicast" Text="–" FontSize="28" FontWeight="SemiBold"/>
                   <Canvas x:Name="SparkHost" Height="40" Margin="0,6,0,0" ClipToBounds="True">
                     <Polygon x:Name="Spark" StrokeThickness="1.5" Stroke="{StaticResource AccentBrush}" Fill="#260067C0"/>
                   </Canvas>
-                  <TextBlock Style="{StaticResource Subtle}" FontSize="11" Text="A typical PC sees under 100. Above 1,000 slows Windows down."/>
+                  <TextBlock x:Name="Tile1Hint" Style="{StaticResource Subtle}" FontSize="11" TextWrapping="Wrap" Text="A typical PC sees under 100. Above 1,000 slows Windows down."/>
                 </StackPanel>
               </Border>
               <Border Style="{StaticResource Card}" Margin="0,0,0,12">
@@ -134,8 +134,8 @@
               </Border>
               <Border Style="{StaticResource Card}">
                 <StackPanel>
-                  <TextBlock Text="TCP retransmits per second" Style="{StaticResource Subtle}" FontSize="12"/>
-                  <TextBlock x:Name="TileRetrans" Text="–" FontSize="28" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="Tile3Label" Text="TCP retransmits per second" Style="{StaticResource Subtle}" FontSize="12" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="TileRetrans" Text="–" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -204,6 +204,14 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <Border x:Name="ProcRunCard" Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock x:Name="ProcRunTitle" FontWeight="SemiBold"/>
+                <ItemsControl x:Name="ProcRunList" Margin="0,6,0,0">
+                  <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat=• {0}}" Style="{StaticResource Subtle}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
             <Border x:Name="AiRunCard" Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="Collapsed">
               <StackPanel>
                 <TextBlock x:Name="AiRunTitle" FontWeight="SemiBold"/>

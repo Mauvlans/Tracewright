@@ -12,7 +12,7 @@ public record InventorySummary(int Drivers, int ThirdPartyDrivers, int MiniFilte
 public record ReportDocument(string SchemaVersion, string RunId, string Symptom, string Depth, string PlaybookHash,
     MachineFacts Machine, IReadOnlyList<Finding> Findings, IReadOnlyList<string> Gaps, InventorySummary InventorySummary,
     int ExitCode, Tracewright.Core.Ai.AiSnapshot? Ai = null, Tracewright.Core.Trace.TraceDigest? Trace = null, string? ToolVersion = null,
-    Tracewright.Core.Reasoning.NarrationResult? Narration = null)
+    Tracewright.Core.Reasoning.NarrationResult? Narration = null, Tracewright.Core.Collectors.ProcessCpuSnapshot? Processes = null)
 {
     /// <summary>Tracewright version that produced the run (so uploaded runs can be matched to a build).</summary>
     public static string CurrentVersion => typeof(ReportDocument).Assembly.GetName().Version?.ToString(3) ?? "unknown";
@@ -24,5 +24,5 @@ public record ReportDocument(string SchemaVersion, string RunId, string Symptom,
             findings, e.Gaps ?? [],
             new InventorySummary(e.Inventory.Drivers.Count, e.Inventory.Drivers.Count(d => d.ThirdParty),
                 e.Inventory.MiniFilters.Count, e.Inventory.Lwfs.Count, e.Inventory.Adapters.Count, e.Inventory.Unavailable),
-            exit, e.Ai, e.Trace, CurrentVersion);
+            exit, e.Ai, e.Trace, CurrentVersion, Processes: e.Processes);
 }

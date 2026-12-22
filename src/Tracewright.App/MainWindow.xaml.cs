@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private IReadOnlyList<Playbook> playbooks = [];
     private CancellationTokenSource? cts;
     private LiveMetrics? live;
+    private bool idleRun;
     private (ReportDocument Report, string RunDir)? shown;
     private ListCollectionView? inventoryView;
     private readonly DispatcherTimer progressTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -169,6 +170,16 @@ public partial class MainWindow : Window
         live = null;
         TileNonUnicast.Text = TileCpu.Text = TileRetrans.Text = "–";
         Spark.Points = new PointCollection();
+        // Tiles follow the symptom: network counters for network-slow, whole-PC CPU for cpu-idle.
+        idleRun = p.Id == "cpu-idle";
+        TileNonUnicast.Foreground = TileCpu.Foreground;
+        Tile1Label.Text = idleRun ? "Whole PC: CPU busy" : "Broadcast/multicast packets per second";
+        Tile1Hint.Text = idleRun ? "An idle PC usually sits under 5%. Includes Tracewright's own work, which the result leaves out."
+                                 : "A typical PC sees under 100. Above 1,000 slows Windows down.";
+        Tile3Label.Text = idleRun ? "Please leave the PC alone until the check finishes" : "TCP retransmits per second";
+        TileRetrans.FontSize = idleRun ? 13 : 28;
+        TileRetrans.FontWeight = idleRun ? FontWeights.Normal : FontWeights.SemiBold;
+        TileRetrans.Text = idleRun ? "Keyboard and mouse use is noted, because it means the PC wasn't idle." : "–";
         RunTitle.Text = $"Investigating: {p.Title}";
         RunSubtitle.Text = $"Started {DateTime.Now:t} · {Environment.MachineName} · nothing on this PC is changed";
         StartButton.IsEnabled = RunAgainButton.IsEnabled = false;
@@ -181,12 +192,12 @@ public partial class MainWindow : Window
         try
         {
             narrate = new LocalNarration(ModelCatalog.Load(Path.Combine(contentDir, "models.yaml")), new ModelStore(ModelStore.DefaultRoot),
-                Path.Combine(contentDir, "prompts", "narrate-v3.md")).NarrateAsync;
+                Path.Combine(contentDir, "prompts", "narrate-v4.md")).NarrateAsync;
         }
         catch { }
         var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
             new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
-            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir), narrate);
+            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir), narrate, new WindowsProcessCpuCollector());
         try
         {
             var token = cts.Token;
@@ -246,21 +257,27 @@ public partial class MainWindow : Window
                 break;
             case RunEventKind.Tick when e.Data is SampleTick tick && live is not null:
                 live.Add(tick);
+                TileCpu.Text = $"{live.WorstCpuInterruptPercent:0.0} %";
+                if (idleRun)
+                {
+                    TileNonUnicast.Text = $"{live.CpuTotalPercent:0.0} %";
+                    DrawSpark(live.CpuHistory, 25);
+                    break;
+                }
                 TileNonUnicast.Text = live.NonUnicastPps.ToString("#,0", CultureInfo.CurrentCulture);
                 TileNonUnicast.Foreground = live.NonUnicastPps > 1000 ? (Brush)FindResource("BadBrush") : TileCpu.Foreground;
-                TileCpu.Text = $"{live.WorstCpuInterruptPercent:0.0} %";
                 TileRetrans.Text = live.RetransmitsPerSec.ToString("#,0", CultureInfo.CurrentCulture);
-                DrawSpark(live.NonUnicastHistory);
+                DrawSpark(live.NonUnicastHistory, 1250);
                 break;
         }
     }
 
-    private void DrawSpark(IReadOnlyCollection<double> values)
+    private void DrawSpark(IReadOnlyCollection<double> values, double floor)
     {
         if (values.Count < 2 || SparkHost.ActualWidth <= 0) return;
         // Pixel coordinates (no Stretch, which would rescale to min..max and turn a steady value into a full block).
         // Zero baseline, headroom above the peak, and never scaled below the 1,000 pkt/s threshold.
-        double w = SparkHost.ActualWidth, h = SparkHost.ActualHeight, max = Math.Max(values.Max() * 1.25, 1250);
+        double w = SparkHost.ActualWidth, h = SparkHost.ActualHeight, max = Math.Max(values.Max() * 1.25, floor);
         var step = w / (LiveMetrics.HistoryLength - 1);
         var pts = new PointCollection(values.Select((v, i) => new Point(i * step, h - v / max * h)))
         {
@@ -291,7 +308,7 @@ public partial class MainWindow : Window
             NarrationMeta.Text = $"Written by the local model {n.ModelId} from the evidence above and checked against it (every number and name). The verdict comes from Tracewright's rules, not the model.";
         }
         else NarrationCard.Visibility = Visibility.Collapsed;
-        FindingCards.ItemsSource = r.Findings.Select(f => new FindingVm(f, ToneBrush(f.Kind == FindingKind.Cause ? Tone.Bad : Tone.Warn))).ToArray();
+        FindingCards.ItemsSource = r.Findings.Select(f => new FindingVm(f, ToneBrush(f.Kind == FindingKind.Cause ? Tone.Bad : Tone.Warn), r.Processes)).ToArray();
         GapsList.ItemsSource = r.Gaps;
         if (r.Ai is { Unavailable: null } ai)
         {
@@ -302,6 +319,17 @@ public partial class MainWindow : Window
                 (w.AcceleratorPercent > 0 ? $", GPU/NPU {w.AcceleratorPercent:0.#}%" : "") + (w.CloudServices.Count > 0 ? $", talks to {string.Join(", ", w.CloudServices)}" : "")).ToArray();
         }
         else AiRunCard.Visibility = Visibility.Collapsed;
+        // Who used the CPU during the run (cpu-idle): useful on a healthy result too ("what is that fan noise?").
+        if (r.Symptom == "cpu-idle" && r.Processes is { Unavailable: null } ps)
+        {
+            ProcRunCard.Visibility = Visibility.Visible;
+            ProcRunTitle.Text = $"Busiest processes during this run · all together {ps.TotalCpuPercent:0.#}% of the PC" +
+                (ps.UserActiveSeconds is > 0 and var act ? $" · keyboard/mouse used for {act} s" : "");
+            var busy = ps.Top.Where(p => p.Cores >= 0.005).Take(5).Select(p =>
+                $"{Idle001BusyProcess.Label(p)}: {p.Cores:0.###} of a core ({p.CpuPercent:0.##}% of the PC)").ToArray();
+            ProcRunList.ItemsSource = busy.Length > 0 ? busy : ["Nothing used even half a percent of one core."];
+        }
+        else ProcRunCard.Visibility = Visibility.Collapsed;
         if (r.Trace is { } tr && (tr.DpcIsr is not null || tr.Packets is not null))
         {
             TraceCard.Visibility = Visibility.Visible;
@@ -480,7 +508,7 @@ public partial class MainWindow : Window
         GateNote.Visibility = Visibility.Collapsed;
         FindingCards.ItemsSource = null;
         GapsCard.Visibility = Visibility.Collapsed;
-        AiRunCard.Visibility = Visibility.Collapsed;
+        AiRunCard.Visibility = ProcRunCard.Visibility = Visibility.Collapsed;
         TraceCard.Visibility = Visibility.Collapsed;
         OpenFolderButton.Visibility = CopyJsonButton.Visibility = ExportButton.Visibility = Visibility.Collapsed;
     }
@@ -635,9 +663,9 @@ public sealed class AiRow(AiWorkload w)
 
 public sealed record HistoryRow(PastRun Run, DateTime When, string Symptom, string Result, string Findings);
 
-public sealed class FindingVm(Finding f, Brush tone)
+public sealed class FindingVm(Finding f, Brush tone, Tracewright.Core.Collectors.ProcessCpuSnapshot? processes = null)
 {
-    private readonly Explanation x = RuleExplanations.For(f);
+    private readonly Explanation x = RuleExplanations.For(f, processes);
     public Brush ToneBrush { get; } = tone;
     public string KindLabel { get; } = f.Kind switch { FindingKind.Cause => "ROOT CAUSE", FindingKind.Contributing => "CONTRIBUTING", _ => "RULED OUT" };
     public string ConfidenceLabel { get; } = $"Confidence {f.Confidence} of 5 · rule {f.RuleId}";

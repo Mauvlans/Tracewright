@@ -13,6 +13,8 @@ public sealed record RuleThresholds
     public DriverDpcThresholds Net002 { get; init; } = new();
     public DriverDpcThresholds Net003 { get; init; } = new();
     public Net004Thresholds Net004 { get; init; } = new();
+    public Idle001Thresholds Idle001 { get; init; } = new();
+    public Idle002Thresholds Idle002 { get; init; } = new();
 
     public static RuleThresholds Load(string yamlPath)
     {
@@ -30,7 +32,10 @@ public sealed record RuleThresholds
             thresholds.Ai001 is null || !Positive(thresholds.Ai001.CpuPercent) || !Positive(thresholds.Ai001.MemoryPercent) ||
             !Positive(thresholds.Ai001.AcceleratorPercent) ||
             thresholds.Net002 is null || !Positive(thresholds.Net002.DpcPercent) || thresholds.Net003 is null || !Positive(thresholds.Net003.DpcPercent) ||
-            thresholds.Net004 is null || !Positive(thresholds.Net004.DpcPercent) || thresholds.Net004.MinCpus < 2)
+            thresholds.Net004 is null || !Positive(thresholds.Net004.DpcPercent) || thresholds.Net004.MinCpus < 2 ||
+            thresholds.Idle001 is null || !Positive(thresholds.Idle001.ProcessCores) || !Positive(thresholds.Idle001.ProcessPercent) ||
+            !Positive(thresholds.Idle001.TotalCpuPercent) || !Positive(thresholds.Idle001.UserActivePercent) ||
+            thresholds.Idle002 is null || !Positive(thresholds.Idle002.SystemCores) || !Positive(thresholds.Idle002.DriverSharePercent))
             throw new InvalidDataException("Rule thresholds must be finite positive values; sections cannot be null.");
         return thresholds;
     }
@@ -75,6 +80,25 @@ public sealed record Ai001Thresholds
     public double CpuPercent { get; init; } = 25;
     public double MemoryPercent { get; init; } = 25;
     public double AcceleratorPercent { get; init; } = 50;
+}
+
+public sealed record Idle001Thresholds
+{
+    /// <summary>One process using at least this many cores (0.5 = half of one core) on its own.</summary>
+    public double ProcessCores { get; init; } = 0.5;
+    /// <summary>...or: the whole PC at least TotalCpuPercent busy and the top process at least ProcessPercent of it.</summary>
+    public double ProcessPercent { get; init; } = 3;
+    public double TotalCpuPercent { get; init; } = 10;
+    /// <summary>Keyboard/mouse use for more than this % of the window means the PC wasn't idle (finding → contributing).</summary>
+    public double UserActivePercent { get; init; } = 20;
+}
+
+public sealed record Idle002Thresholds
+{
+    /// <summary>System process (kernel worker threads) CPU, in cores.</summary>
+    public double SystemCores { get; init; } = 0.25;
+    /// <summary>A driver is named when it is on at least this % of the System-thread CPU samples.</summary>
+    public double DriverSharePercent { get; init; } = 30;
 }
 
 public sealed record GateThresholds

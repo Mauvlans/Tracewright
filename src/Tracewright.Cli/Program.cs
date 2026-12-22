@@ -60,7 +60,7 @@ diagnose.SetHandler(async ctx =>
     var logAnsi = !asJson && ansi; // --json: plain progress on stderr (VT was only negotiated for stdout)
     var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
         new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
-        new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir), Narration());
+        new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir), Narration(), new WindowsProcessCpuCollector());
     if (await WindowsTraceCollector.CleanupOrphansAsync(ctx.GetCancellationToken()))
         log.WriteLine("Stopped a trace left running by an earlier Tracewright run that was killed.");
     var sep = logAnsi ? "  ·  " : "  |  ";
@@ -114,7 +114,7 @@ analyze.SetHandler(ctx =>
             var etl = ctx.ParseResult.GetValueForOption(etlOpt);
             var pcap = ctx.ParseResult.GetValueForOption(pcapOpt);
             if (etl is null && pcap is null) throw new ArgumentException("Give a run folder, --etl, or --pcapng.");
-            var all = etl is null ? ((Tracewright.Core.Trace.DpcIsrDigest, Tracewright.Core.Trace.DpcStackDigest?)?)null : EtlDpcIsrReader.ReadAll(etl);
+            var all = etl is null ? ((Tracewright.Core.Trace.DpcIsrDigest, Tracewright.Core.Trace.DpcStackDigest?, Tracewright.Core.Trace.DpcStackDigest?)?)null : EtlDpcIsrReader.ReadAll(etl);
             var dpc = all?.Item1;
             var secs = ctx.ParseResult.GetValueForOption(windowOpt) is > 0 and var s ? s : dpc?.WindowSeconds ?? 60;
             Tracewright.Core.Trace.PacketDigest? packets = null;
@@ -123,7 +123,7 @@ analyze.SetHandler(ctx =>
                     string.Join(", ", pst.SkippedByLinkType.Select(kv => $"{kv.Value:N0} skipped on {Tracewright.Core.Trace.PcapngReader.LinkName(kv.Key)} ({kv.Key})")) ); }
             evidence = new Evidence("2", DateTimeOffset.Now, TimeSpan.FromDays(1), false, [],
                 new InventorySnapshot([], [], [], [], new Dictionary<string, string>()), [], null,
-                new Tracewright.Core.Trace.TraceDigest(secs, dpc, packets, dpc?.Notes ?? [], all?.Item2));
+                new Tracewright.Core.Trace.TraceDigest(secs, dpc, packets, dpc?.Notes ?? [], all?.Item2, all?.Item3));
         }
         var findings = RuleCatalog.CreateEngine().Run(evidence, playbook, thresholds);
         var exit = ExitCodes.From(findings, evidence.PreGate, evidence.Gaps is { Count: > 0 });
@@ -282,7 +282,8 @@ verify.SetHandler(async ctx =>
         }
         var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
             new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
-            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir));
+            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir),
+            processes: new WindowsProcessCpuCollector());
         Console.WriteLine($"Re-measuring {rf.Symptom} at {rf.Depth} depth...");
         var progress = new SyncProgress<RunEvent>(e => { if (TextRenderer.RenderEvent(e, false) is { } l && e.Kind != RunEventKind.StepStart) Console.WriteLine(l); });
         var after = await orchestrator.RunAsync(new DiagnoseRequest(rf.Symptom, rf.Depth, false), progress, ctx.GetCancellationToken());
@@ -312,7 +313,7 @@ Func<ReportDocument, CancellationToken, Task<NarrationResult>>? Narration()
     try
     {
         var local = new LocalNarration(ModelCatalog.Load(Path.Combine(contentDir, "models.yaml")), new ModelStore(ModelStore.DefaultRoot),
-            Path.Combine(contentDir, "prompts", "narrate-v3.md"));
+            Path.Combine(contentDir, "prompts", "narrate-v4.md"));
         return local.NarrateAsync;
     }
     catch { return null; } // no catalog: run without an explanation step

@@ -20,3 +20,11 @@ net003:
 net004:
   dpcPercent: 5     # RSS off only matters when PerfMon shows one CPU this busy with DPC+ISR
   minCpus: 4
+idle001:
+  processCores: 0.5        # one process using half a core or more on its own...
+  processPercent: 3        # ...or the PC is TotalCpuPercent busy and the top process is at least this % of the whole PC
+  totalCpuPercent: 10
+  userActivePercent: 20    # keyboard/mouse use for more of the window than this = not idle (finding becomes contributing)
+idle002:
+  systemCores: 0.25        # Windows kernel worker threads (System process), cores
+  driverSharePercent: 30   # name a driver when it is on this % of System-thread CPU samples

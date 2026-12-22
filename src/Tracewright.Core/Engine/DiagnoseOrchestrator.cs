@@ -14,7 +14,8 @@ public record DiagnoseResult(string RunId, Evidence Evidence, IReadOnlyList<Find
 public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSampler sampler, IUptimeProvider uptime,
     RuleEngine rules, RunStore store, string contentDir, Tracewright.Core.Ai.IAiCollector? ai = null,
     Tracewright.Core.Trace.ITraceCollector? trace = null,
-    Func<ReportDocument, CancellationToken, Task<Tracewright.Core.Reasoning.NarrationResult>>? narrate = null)
+    Func<ReportDocument, CancellationToken, Task<Tracewright.Core.Reasoning.NarrationResult>>? narrate = null,
+    IProcessCpuCollector? processes = null)
 {
     public static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(1);
 
@@ -46,9 +47,11 @@ public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSample
             var ticks = new Progress<SampleTick>(t => progress.Report(new RunEvent(RunEventKind.Tick, t.Name, t)));
             // AI workloads are measured over the same window as the baseline, in parallel.
             var aiTask = ai?.CollectAsync(duration, ct);
+            // Per-process CPU time over the same window (who is busy, and whether someone used the keyboard/mouse).
+            var procTask = processes?.CollectAsync(duration, ct);
             // Standard/deep add a kernel + packet trace over the same window (quick stays counters-only).
             var traceTask = trace is not null && !r.Depth.Equals("quick", StringComparison.OrdinalIgnoreCase)
-                ? trace.CaptureAsync(duration, r.KeepTrace ? runDir : null, ct) : null;
+                ? trace.CaptureAsync(duration, r.KeepTrace ? runDir : null, ct, playbook.Packets) : null;
             var counters = await Step(progress, $"PerfMon baseline · {duration.TotalSeconds:0}s",
                 () => sampler.SampleAsync(playbook.Counters, duration, SampleInterval, ticks, ct),
                 c => $"{c.Count} series", _ => false);
@@ -62,6 +65,19 @@ public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSample
                     aiSnap, TimeSpan.Zero, aiSnap.Unavailable is not null));
             }
 
+            ProcessCpuSnapshot? procSnap = null;
+            if (procTask is not null)
+            {
+                procSnap = IdleCatalog.Load(Path.Combine(contentDir, "idle-catalog.yaml")).Annotate(await procTask);
+                var busiest = procSnap.Top.FirstOrDefault();
+                progress.Report(new RunEvent(RunEventKind.StepEnd, procSnap.Unavailable is { } why
+                    ? $"Processes: not measured ({why})"
+                    : $"Processes: CPU {procSnap.TotalCpuPercent:0.#}% of the PC" +
+                      (busiest is null ? "" : $" · busiest {busiest.Name} {busiest.Cores:0.##} cores") +
+                      (procSnap.UserActiveSeconds is > 0 and var u ? $" · PC in use {u} s" : ""),
+                    procSnap, TimeSpan.Zero, procSnap.Unavailable is not null));
+            }
+
             Tracewright.Core.Trace.TraceDigest? traceDigest = null;
             if (traceTask is not null)
             {
@@ -69,21 +85,27 @@ public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSample
                 var d = traceDigest;
                 var msg = d.DpcIsr is null && d.Packets is null
                     ? $"Kernel trace: not captured ({string.Join("; ", d.Notes)})"
-                    : "Kernel trace: " + string.Join(" · ", new[]
+                    : "Kernel trace: " + string.Join(" · ", new string?[]
                     {
                         d.DpcStacks?.Modules.FirstOrDefault(m => !Rules.Cpu001DpcHog.Dispatchers.Contains(m.Module)) is { } sm
                             ? $"top driver in DPC/ISR {sm.Module} {sm.WorstCpuPercent:0.##}% of CPU {sm.WorstCpu}"
                             : d.DpcIsr is { } k ? (k.Drivers.FirstOrDefault() is { } top ? $"top DPC/ISR {top.Module} {top.WorstCpuPercent:0.#}% of CPU {top.WorstCpu}" : "no DPC/ISR activity") : "DPC/ISR: not captured",
-                        d.Packets is { } pk ? (pk.Sources.FirstOrDefault() is { } src ? $"top non-unicast {src.Source} ({src.Protocol}) {src.SharePercent:0}%" : $"{pk.NonUnicastPps:0} non-unicast pkt/s") : "packets: not captured (" + string.Join("; ", d.Notes) + ")",
-                    });
-                progress.Report(new RunEvent(RunEventKind.StepEnd, msg, d, TimeSpan.Zero, d.DpcIsr is null || d.Packets is null));
+                        !playbook.Packets ? null
+                            : d.Packets is { } pk ? (pk.Sources.FirstOrDefault() is { } src ? $"top non-unicast {src.Source} ({src.Protocol}) {src.SharePercent:0}%" : $"{pk.NonUnicastPps:0} non-unicast pkt/s") : "packets: not captured (" + string.Join("; ", d.Notes) + ")",
+                        d.SystemThreads is { DpcIsrSamples: > 0 } stt && !playbook.Packets
+                            ? $"Windows kernel threads {stt.DpcIsrSamples / 1000.0 / Math.Max(1, d.WindowSeconds):0.##} cores" : null, // 1 ms samples
+                    }.OfType<string>());
+                // Packets missing only matters when the playbook asked for them (cpu-idle does not).
+                progress.Report(new RunEvent(RunEventKind.StepEnd, msg, d, TimeSpan.Zero, d.DpcIsr is null || (playbook.Packets && d.Packets is null)));
             }
 
             // The trace only adds names (who sent, which driver); every rule still judges from PerfMon. A missing trace is
             // reported in trace.notes and shown to the user, but it never turns a healthy verdict into "inconclusive"
             // (Adam's healthy PC showed Inconclusive only because another tool held pktmon).
             var gaps = EvidenceGaps.Find(playbook, counters, inventory).ToList();
-            var evidence = new Evidence(traceDigest is null ? "1" : "2", DateTimeOffset.Now, up, preGate, counters, inventory, gaps, aiSnap, traceDigest);
+            if (playbook.Rules.Contains("IDLE-001") && procSnap is not { Unavailable: null })
+                gaps.Add("per-process CPU not measured" + (procSnap?.Unavailable is { } pw ? $": {pw}" : ""));
+            var evidence = new Evidence(traceDigest is null ? "1" : "2", DateTimeOffset.Now, up, preGate, counters, inventory, gaps, aiSnap, traceDigest, procSnap);
             var findings = rules.Run(evidence, playbook, thresholds);
             progress.Report(new RunEvent(RunEventKind.StepEnd, $"Rules: {playbook.Rules.Count} evaluated · {findings.Count} fired",
                 null, TimeSpan.Zero, findings.Count > 0));

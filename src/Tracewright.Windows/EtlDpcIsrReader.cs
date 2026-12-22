@@ -8,11 +8,12 @@ namespace Tracewright.Windows;
 public static class EtlDpcIsrReader
 {
     private const ulong KernelSpace = 0xFFFF_8000_0000_0000;
+    private const int SystemPid = 4;
 
     public static DpcIsrDigest Read(string etlPath) => ReadAll(etlPath).DpcIsr;
 
     /// <summary>DPC/ISR routine timings plus sampled-profile stacks inside DPC/ISR (stack frames only for those samples).</summary>
-    public static (DpcIsrDigest DpcIsr, DpcStackDigest? Stacks) ReadAll(string etlPath)
+    public static (DpcIsrDigest DpcIsr, DpcStackDigest? Stacks, DpcStackDigest? SystemThreads) ReadAll(string etlPath)
     {
         var events = new List<DpcIsrEvent>();
         var samples = new List<ProfileSample>();
@@ -47,9 +48,11 @@ public static class EtlDpcIsrReader
             {
                 sampleCount++;
                 var inDpcIsr = d.ExecutingDPC || d.ExecutingISR;
-                samples.Add(new ProfileSample(d.ProcessorNumber, d.ExecutingDPC, d.ExecutingISR, inDpcIsr ? [d.InstructionPointer] : []));
+                // Stacks are kept for DPC/ISR samples and for System (pid 4) threads: the two places driver code runs.
+                var keep = inDpcIsr || d.ProcessID == SystemPid;
+                samples.Add(new ProfileSample(d.ProcessorNumber, d.ExecutingDPC, d.ExecutingISR, keep ? [d.InstructionPointer] : [], d.ProcessID));
 #pragma warning disable CS0618 // StackWalk events reference their sample by exact QPC; relative ms would not match
-                if (inDpcIsr) pending[(d.TimeStampQPC, d.ThreadID)] = samples.Count - 1;
+                if (keep) pending[(d.TimeStampQPC, d.ThreadID)] = samples.Count - 1;
 #pragma warning restore CS0618
             };
             k.StackWalkStack += st =>
@@ -68,6 +71,8 @@ public static class EtlDpcIsrReader
         }
         var dpc = DpcIsrAggregator.Aggregate(events, modules.Values, windowSeconds, cpus);
         var stacks = sampleCount == 0 ? null : DpcStackAggregator.Aggregate(samples, modules.Values, windowSeconds, intervalMs);
-        return (dpc, stacks);
+        var system = sampleCount == 0 ? null : DpcStackAggregator.Aggregate(samples, modules.Values, windowSeconds, intervalMs,
+            s => s.Pid == SystemPid && !s.InDpc && !s.InIsr);
+        return (dpc, stacks, system);
     }
 }

@@ -9,7 +9,7 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
     private const int PktSizeBytes = 128;   // Ethernet + IP + UDP/TCP headers; payload is truncated away
     private const int PktFileMb = 256;
 
-    public async Task<TraceDigest> CaptureAsync(TimeSpan window, string? keepRawIn, CancellationToken ct)
+    public async Task<TraceDigest> CaptureAsync(TimeSpan window, string? keepRawIn, CancellationToken ct, bool capturePackets = true)
     {
         var notes = new List<string>();
         var dir = Path.Combine(Path.GetTempPath(), "tracewright-" + Guid.NewGuid().ToString("N")[..8]);
@@ -36,45 +36,49 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
                 await Run("wpr.exe", $"-start \"{profile}!Tracewright\" -filemode", ct);
                 wprOn = true;
             }
-            // pktmon allows one session. Ours left over (temp path contains "tracewright-") is stopped; anyone else's is
-            // left alone and reported (seen on a real PC: "Packet Monitor is already started").
-            var pktStatus = await Run("pktmon.exe", "status", ct, ok: [0, 1]);
-            var pktBusy = !pktStatus.Contains("not running", StringComparison.OrdinalIgnoreCase);
-            if (pktBusy && pktStatus.Contains("tracewright-", StringComparison.OrdinalIgnoreCase))
+            // Packet capture only when the playbook needs it (cpu-idle does not: no pktmon/netsh overhead in its numbers).
+            if (capturePackets)
             {
-                await Run("pktmon.exe", "stop", ct, ok: [0, 1]);
-                pktBusy = false;
-            }
-            if (pktBusy)
-            {
-                // Never stop someone else's pktmon (on Adam's PC it is Microsoft Defender for Endpoint: filters named
-                // "SenseNdr"). Use the separate NDIS capture driver via netsh trace instead; verified to coexist.
-                var owner = pktStatus.Contains("SenseNdr", StringComparison.OrdinalIgnoreCase) ? "Microsoft Defender for Endpoint" : "another tool";
-                try
+                // pktmon allows one session. Ours left over (temp path contains "tracewright-") is stopped; anyone else's is
+                // left alone and reported (seen on a real PC: "Packet Monitor is already started").
+                var pktStatus = await Run("pktmon.exe", "status", ct, ok: [0, 1]);
+                var pktBusy = !pktStatus.Contains("not running", StringComparison.OrdinalIgnoreCase);
+                if (pktBusy && pktStatus.Contains("tracewright-", StringComparison.OrdinalIgnoreCase))
                 {
-                    var netshStatus = await Run("netsh.exe", "trace show status", ct, ok: [0, 1]);
-                    if (!netshStatus.Contains("no trace session", StringComparison.OrdinalIgnoreCase) &&
-                        !netshStatus.Contains("There is no trace", StringComparison.OrdinalIgnoreCase))
-                        notes.Add($"pktmon is in use by {owner} and a netsh trace session is already running; packet trace skipped");
-                    else
-                    {
-                        WriteLock();
-                        await Run("netsh.exe", $"trace start capture=yes report=disabled correlation=disabled packettruncatebytes={PktSizeBytes} " +
-                            $"maxsize={PktFileMb} overwrite=yes tracefile=\"{ndisEtl}\"", ct, timeoutMs: 120_000);
-                        ndisOn = true;
-                        pktClock.Start();
-                        notes.Add($"pktmon is in use by {owner} (left untouched); packets captured with the NDIS capture driver instead");
-                    }
+                    await Run("pktmon.exe", "stop", ct, ok: [0, 1]);
+                    pktBusy = false;
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException) { notes.Add("NDIS packet capture could not start: " + ex.Message); }
+                if (pktBusy)
+                {
+                    // Never stop someone else's pktmon (on Adam's PC it is Microsoft Defender for Endpoint: filters named
+                    // "SenseNdr"). Use the separate NDIS capture driver via netsh trace instead; verified to coexist.
+                    var owner = pktStatus.Contains("SenseNdr", StringComparison.OrdinalIgnoreCase) ? "Microsoft Defender for Endpoint" : "another tool";
+                    try
+                    {
+                        var netshStatus = await Run("netsh.exe", "trace show status", ct, ok: [0, 1]);
+                        if (!netshStatus.Contains("no trace session", StringComparison.OrdinalIgnoreCase) &&
+                            !netshStatus.Contains("There is no trace", StringComparison.OrdinalIgnoreCase))
+                            notes.Add($"pktmon is in use by {owner} and a netsh trace session is already running; packet trace skipped");
+                        else
+                        {
+                            WriteLock();
+                            await Run("netsh.exe", $"trace start capture=yes report=disabled correlation=disabled packettruncatebytes={PktSizeBytes} " +
+                                $"maxsize={PktFileMb} overwrite=yes tracefile=\"{ndisEtl}\"", ct, timeoutMs: 120_000);
+                            ndisOn = true;
+                            pktClock.Start();
+                            notes.Add($"pktmon is in use by {owner} (left untouched); packets captured with the NDIS capture driver instead");
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { notes.Add("NDIS packet capture could not start: " + ex.Message); }
+                }
+                else try
+                {
+                    await Run("pktmon.exe", $"start --capture --comp nics --pkt-size {PktSizeBytes} --file-name \"{pktEtl}\" --file-size {PktFileMb}", ct);
+                    pktOn = true;
+                    pktClock.Start();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { notes.Add("pktmon could not start: " + ex.Message); }
             }
-            else try
-            {
-                await Run("pktmon.exe", $"start --capture --comp nics --pkt-size {PktSizeBytes} --file-name \"{pktEtl}\" --file-size {PktFileMb}", ct);
-                pktOn = true;
-                pktClock.Start();
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException) { notes.Add("pktmon could not start: " + ex.Message); }
 
             await Task.Delay(window, ct);
 
@@ -83,10 +87,10 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
             if (wprOn) { await Run("wpr.exe", $"-stop \"{etl}\"", CancellationToken.None, timeoutMs: 600_000); wprStopped = true; }
 
             DpcIsrDigest? dpc = null;
-            DpcStackDigest? stacks = null;
+            DpcStackDigest? stacks = null, systemThreads = null;
             PacketDigest? packets = null;
             if (wprStopped)
-                try { (dpc, stacks) = EtlDpcIsrReader.ReadAll(etl); }
+                try { (dpc, stacks, systemThreads) = EtlDpcIsrReader.ReadAll(etl); }
                 catch (Exception ex) { notes.Add("kernel trace could not be read: " + ex.Message); }
             if (pktStopped)
                 try
@@ -116,7 +120,7 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
                 foreach (var f in new[] { etl, pktEtl, pcap, ndisEtl }.Where(File.Exists))
                     File.Move(f, Path.Combine(keepRawIn, Path.GetFileName(f)), overwrite: true);
             if (stacks is not null) notes.AddRange(stacks.Notes);
-            return new TraceDigest(window.TotalSeconds, dpc, packets, notes, stacks);
+            return new TraceDigest(window.TotalSeconds, dpc, packets, notes, stacks, systemThreads);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)

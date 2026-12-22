@@ -27,7 +27,8 @@ public static class PlaybookLoader
         return new Playbook(document.Id, document.Title,
             document.Durations.ToDictionary(d => d.Key, d => ParseDuration(d.Value)),
             document.Counters.Select(c => new CounterSpec(c.Path!, c.PerInstance!)).ToArray(),
-            document.Rules.ToArray(), Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), document.Summary ?? "");
+            document.Rules.ToArray(), Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), document.Summary ?? "",
+            document.Packets ?? true);
     }
 
     public static IReadOnlyList<Playbook> LoadAll(string dir) => Directory.EnumerateFiles(dir)
@@ -51,6 +52,7 @@ public static class PlaybookLoader
         public Dictionary<string, string>? Durations { get; set; }
         public List<CounterDocument>? Counters { get; set; }
         public List<string>? Rules { get; set; }
+        public bool? Packets { get; set; }
     }
 
     private sealed class CounterDocument

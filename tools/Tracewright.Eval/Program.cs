@@ -61,7 +61,7 @@ foreach (var dir in caseDirs)
     cases.Add(("real-" + Path.GetFileName(dir), r with { Gaps = r.Gaps ?? [], Findings = r.Findings ?? [] }, r.Findings is { Count: > 0 } ? [] : ["no problem|nothing wrong|healthy|did not find|didn't find|found no"]));
 }
 
-var prompt = File.ReadAllText(Path.Combine(content, "prompts", Environment.GetEnvironmentVariable("TW_PROMPT") ?? "narrate-v3.md"));
+var prompt = File.ReadAllText(Path.Combine(content, "prompts", Environment.GetEnvironmentVariable("TW_PROMPT") ?? "narrate-v4.md"));
 using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
 var model = new OpenAiCompatModel(http, endpoint, modelId, extra);
 var narrator = new Narrator(model, prompt);
