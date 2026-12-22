@@ -43,7 +43,7 @@ public static class InventoryParsers
             .Select(o => new AdapterInfo(Str(o, "Name"), Str(o, "InterfaceDescription"),
                 string.Equals(Str(o, "Status"), "Up", StringComparison.OrdinalIgnoreCase),
                 o.TryGetProperty("HardwareInterface", out var h) && h.ValueKind == JsonValueKind.True,
-                JsonNum.Long(o, "Speed") ?? 0))
+                JsonNum.Long(o, "Speed") ?? 0, Str(o, "DriverFileName") is { Length: > 0 } f ? f.ToLowerInvariant() : null))
             .ToArray();
 
     /// <summary>Parses <c>Get-CimInstance Win32_SystemDriver | Select Name,DisplayName,State,PathName | ConvertTo-Json</c>.

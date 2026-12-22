@@ -26,6 +26,33 @@ public static class RuleExplanations
                 "If this showed up together with a network flood, fix the flood first. It is usually the cause.",
                 "Run a Standard diagnosis: it records a kernel trace and names the driver.",
             ]),
+        ["NET-002"] = new(
+            "A network add-on is slowing every packet down",
+            "A firewall, VPN or security product hooks into Windows' network filtering (WFP) and inspects traffic. On this PC " +
+            "that inspection is taking a large share of a CPU core inside network interrupts, which delays everything else.",
+            [
+                "Update the product named in the evidence; network slowdowns are often fixed in newer versions.",
+                "Temporarily disable it (or its web/network protection feature) and run Tracewright again to confirm.",
+                "If it is a VPN, disconnect and compare. Remove products you no longer use.",
+            ]),
+        ["NET-003"] = new(
+            "A network filter driver is in the way of every packet",
+            "A driver installed as an NDIS filter sits between Windows and your network adapter (VPNs, packet capture tools, " +
+            "virtualization and security products do this). It is using a large share of a CPU core on every packet.",
+            [
+                "Update or remove the product that owns the filter named in the evidence.",
+                "To test, untick the filter in the adapter's Properties (Network Connections) and run Tracewright again; tick it to undo.",
+                "Capture tools (Npcap, Wireshark) and old VPN clients are common causes.",
+            ]),
+        ["NET-004"] = new(
+            "All network work is landing on one CPU core",
+            "Receive-side scaling (RSS) spreads incoming network work across CPU cores. It is off on this adapter, so one core " +
+            "handles every packet while it is also the busiest core on the PC.",
+            [
+                "Turn RSS back on: Device Manager → network adapter → Advanced → Receive Side Scaling = Enabled (reversible).",
+                "Or in an admin PowerShell: Enable-NetAdapterRss -Name \"<adapter>\" (undo: Disable-NetAdapterRss).",
+                "Update the network adapter driver from the PC or adapter maker.",
+            ]),
         ["NET-005"] = new(
             "Packets are being lost on the way",
             "This PC is re-sending a lot of network data, but nothing on the PC itself is overloaded. The loss is probably " +
@@ -64,6 +91,10 @@ public static class RuleExplanations
                 ],
             };
         }
+        if (f is { RuleId: "NET-002", Subject: { } addOn })
+            return x with { Headline = $"The network add-on {addOn} is slowing every packet down" };
+        if (f is { RuleId: "NET-003", Subject: { } filter })
+            return x with { Headline = $"The network filter {filter} is in the way of every packet" };
         if (f.RuleId == "CPU-001")
         {
             if (System.Text.RegularExpressions.Regex.Match(f.Title, @" by (?<m>\S+)$") is { Success: true } d)

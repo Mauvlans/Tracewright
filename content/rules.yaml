@@ -12,3 +12,10 @@ ai001:
   cpuPercent: 25          # all AI workloads together, % of the whole CPU
   memoryPercent: 25       # all AI workloads together, % of physical RAM
   acceleratorPercent: 50  # any single AI workload, GPU/NPU engine busy %
+net002:
+  dpcPercent: 5     # a WFP callout driver (firewall/VPN/EDR add-on) on DPC/ISR stacks, % of one CPU
+net003:
+  dpcPercent: 5     # an NDIS filter bound to the adapter on DPC/ISR stacks, % of one CPU
+net004:
+  dpcPercent: 5     # RSS off only matters when PerfMon shows one CPU this busy with DPC+ISR
+  minCpus: 4
