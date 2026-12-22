@@ -164,4 +164,16 @@ public class AiWorkloadTests
         Assert.Contains(f.Evidence, i => i.Metric.Contains("CPU") && i.Value == 28);
         Assert.Null(new Ai001ResourceContention().Evaluate(E() with { Ai = null }, t)); // not collected: no claim
     }
+
+    [Fact] // Adam's desktop listed a bare "svchost" loading onnxruntime.dll; name the hosted service instead
+    public void Svchost_IsNamedByItsServices_AndSeparateHostsStaySeparate()
+    {
+        var onnx = new[] { @"C:\Windows\System32\svchost.exe", @"C:\Windows\System32\onnxruntime.dll" };
+        var w = AiClassifier.Classify(Catalog, [
+            new ProcessFacts(100, "svchost", onnx[0], onnx, [], [], ["Windows Studio Effects"]),
+            new ProcessFacts(101, "svchost", onnx[0], onnx, [], [], ["Windows AI Fabric", "AI Actions"]),
+            new ProcessFacts(102, "svchost", onnx[0], onnx, [], [])], 1, true);
+        Assert.Equal(new[] { "svchost", "Windows service: AI Actions, Windows AI Fabric", "Windows service: Windows Studio Effects" }, w.Select(x => x.App));
+        Assert.StartsWith("svchost.exe runs Windows Studio Effects", w[2].Evidence[0]);
+    }
 }

@@ -14,6 +14,8 @@ public static class AiClassifier
             var evidence = new List<string>();
             AiKind? kind = null;
             var app = name;
+            if (name.Equals("svchost", StringComparison.OrdinalIgnoreCase) && p.Services is { Count: > 0 } svcs)
+                app = "Windows service: " + string.Join(", ", svcs.Order(StringComparer.OrdinalIgnoreCase));
 
             var entry = c.Apps.FirstOrDefault(a => a.Processes.Any(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)));
             if (entry is not null)
@@ -44,6 +46,7 @@ public static class AiClassifier
                         kind ??= AiKind.CloudClient;
                     }
             if (kind is null) continue;
+            if (app.StartsWith("Windows service: ", StringComparison.Ordinal)) evidence.Insert(0, $"svchost.exe runs {app[17..]}");
 
             if (!byApp.TryGetValue(app, out var acc)) byApp[app] = acc = (kind.Value, [], [], new(StringComparer.Ordinal));
             acc.Pids.Add(p.Pid);

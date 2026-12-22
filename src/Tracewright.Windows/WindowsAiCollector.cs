@@ -25,6 +25,7 @@ public sealed class WindowsAiCollector(string catalogPath, bool cloudDetection =
             var elapsed = clock.Elapsed.TotalSeconds;
 
             var net = await NetAsync(catalog, ct);
+            var services = await ServicesByPidAsync(ct);
             var facts = new List<ProcessFacts>();
             var usage = new Dictionary<int, ProcessUsage>();
             foreach (var p in Process.GetProcesses())
@@ -37,7 +38,8 @@ public sealed class WindowsAiCollector(string catalogPath, bool cloudDetection =
                         try { foreach (ProcessModule m in p.Modules) { modules.Add(m.FileName); m.Dispose(); } path = modules.FirstOrDefault(); }
                         catch { /* protected / exited / 32-bit: name, ports and connections still count */ }
                         facts.Add(new ProcessFacts(p.Id, p.ProcessName, path, modules,
-                            net.ListeningPorts.GetValueOrDefault(p.Id, []), net.RemoteHosts.GetValueOrDefault(p.Id, [])));
+                            net.ListeningPorts.GetValueOrDefault(p.Id, []), net.RemoteHosts.GetValueOrDefault(p.Id, []),
+                            services.GetValueOrDefault(p.Id)));
                         var cpuPct = cpu0.TryGetValue(p.Id, out var a) && cpu1.TryGetValue(p.Id, out var b) && elapsed > 0
                             ? (b - a).TotalSeconds / (elapsed * cpus) * 100 : 0;
                         var g = gpu.GetValueOrDefault(p.Id);
@@ -51,6 +53,24 @@ public sealed class WindowsAiCollector(string catalogPath, bool cloudDetection =
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { return new AiSnapshot([], window.TotalSeconds, cpus, ram, cloudDetection, ex.Message); }
+    }
+
+    /// <summary>Running services per host process (for svchost naming). Best effort: empty on failure.</summary>
+    private static async Task<IReadOnlyDictionary<int, IReadOnlyList<string>>> ServicesByPidAsync(CancellationToken ct)
+    {
+        try
+        {
+            var json = await ProcessRunner.PowerShellAsync(
+                "Get-CimInstance Win32_Service -Filter \"State='Running'\" | Select-Object ProcessId,DisplayName | ConvertTo-Json -Compress", ct);
+            using var doc = JsonDocument.Parse(json);
+            var items = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement.EnumerateArray().ToArray() : [doc.RootElement];
+            return items.Where(o => o.TryGetProperty("ProcessId", out var id) && id.ValueKind == JsonValueKind.Number &&
+                                    o.TryGetProperty("DisplayName", out var n) && n.ValueKind == JsonValueKind.String)
+                .GroupBy(o => o.GetProperty("ProcessId").GetInt32())
+                .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(o => o.GetProperty("DisplayName").GetString()!).ToArray());
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { return new Dictionary<int, IReadOnlyList<string>>(); }
     }
 
     private static Dictionary<int, TimeSpan> CpuTimes()
