@@ -181,7 +181,7 @@ public partial class MainWindow : Window
         try
         {
             narrate = new LocalNarration(ModelCatalog.Load(Path.Combine(contentDir, "models.yaml")), new ModelStore(ModelStore.DefaultRoot),
-                Path.Combine(contentDir, "prompts", "narrate-v2.md")).NarrateAsync;
+                Path.Combine(contentDir, "prompts", "narrate-v3.md")).NarrateAsync;
         }
         catch { }
         var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),

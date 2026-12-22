@@ -7,7 +7,7 @@ runtime:
   url: https://github.com/ggml-org/llama.cpp/releases/download/b13597/llama-b13597-bin-win-cpu-x64.zip
   sha256: 3a8c3b12644b3a8ad30b72eab46c876f9cb96cfffc7fdec5f1503ba9573794f2
   sizeBytes: 27749835
-default: none   # set from the M5 eval (docs/verification/M5.md)
+default: qwen3-4b-2507   # chosen by the M5 eval (docs/verification/M5.md)
 models:
   - id: qwen2.5-3b
     title: Qwen2.5 3B Instruct (Q4_K_M)

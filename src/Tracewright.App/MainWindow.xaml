@@ -73,7 +73,7 @@
                   <TextBlock FontWeight="SemiBold" Text="Plain-language explanation (optional)"/>
                   <TextBlock x:Name="ModelText" Style="{StaticResource Subtle}" TextWrapping="Wrap"/>
                   <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                    <ComboBox x:Name="ModelChoice" Width="420" DisplayMemberPath="Label"/>
+                    <ComboBox x:Name="ModelChoice" Width="500" DisplayMemberPath="Label"/>
                     <Button x:Name="ModelApply" Content="Use" Margin="8,0,0,0" MinWidth="80" Click="ModelApply_Click"/>
                   </StackPanel>
                 </StackPanel>

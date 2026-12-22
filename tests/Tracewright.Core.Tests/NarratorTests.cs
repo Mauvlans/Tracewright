@@ -42,7 +42,8 @@ public class NarratorTests
         var nu = r.Findings.Single(f => f.RuleId == "NET-001").Evidence[0].Value;
         var text = $"Your network adapter is receiving about {nu:0} broadcast and multicast packets per second, far above the 1000 limit. " +
                    "Another device on the network is flooding it, so this PC spends its time on that traffic. Find and fix the flooding device.";
-        var n = await new Narrator(new FakeModel(Reply("NET-001", text)), "sys").NarrateAsync(r, default);
+        var ids = string.Join(",", r.Findings.Select(f => f.RuleId));
+        var n = await new Narrator(new FakeModel(Reply(ids, text)), "sys").NarrateAsync(r, default);
         Assert.Equal(NarrationSource.Model, n.Source);
         Assert.Empty(n.Rejections);
     }
@@ -53,7 +54,7 @@ public class NarratorTests
         var r = Report("nov-storm");
         var bad = Reply("NET-001", "Your adapter received 98765 broadcast packets per second and your CPU was 87.5% busy from it, which slows everything.");
         var nu = r.Findings.Single(f => f.RuleId == "NET-001").Evidence[0].Value;
-        var good = Reply("NET-001", $"Your adapter received about {nu:0} broadcast and multicast packets per second, above the 1000 limit, so another device is flooding the network.");
+        var good = Reply(string.Join(",", r.Findings.Select(f => f.RuleId)), $"Your adapter received about {nu:0} broadcast and multicast packets per second, above the 1000 limit, so another device is flooding the network.");
         var m = new FakeModel(bad, good);
         var n = await new Narrator(m, "sys").NarrateAsync(r, default);
         Assert.Equal(NarrationSource.ModelAfterRetry, n.Source);
@@ -107,11 +108,23 @@ public class NarratorTests
     [InlineData("The check found no problem and preGate is false.", "preGate")]
     [InlineData("NET-001 did not fire, so there is no storm.", "NET-001")]
     [InlineData("A problem was found with the network adapter.", "claims a problem")]
+    [InlineData("The network might be slow due to drivers like nvlddmkm.sys.", "blames")]
+    [InlineData("The check was run recently, so run it again later.", "up long enough")]
     public void HealthyLongUptime_ContradictionsAdviceAndJargon_AreRejected(string text, string expected)
     {
         var facts = new NarrationFacts("network-slow", "No problems found", "Everything looks normal.", 5120.5, 15, false, [], [], [], 0);
         Assert.Contains(NarrationGuard.Check(text + " Everything Tracewright measured looked normal.", [], facts), p => p.Contains(expected, StringComparison.OrdinalIgnoreCase));
         Assert.Empty(NarrationGuard.Check("The check found no problem for this symptom. Everything Tracewright measured looked normal.", [], facts));
+    }
+
+    [Fact]
+    public void ProtocolNamesFromEvidence_AreNotJargon_ButContributingFindingsMustBeCovered()
+    {
+        var facts = new NarrationFacts("network-slow", "Inconclusive", "d", 120, 15, false,
+            [new FactFinding("AI-001", "Contributing", "AI apps use 38% of CPU", "AI apps are competing", [new EvidenceItem("cpu", 38.2, 25, "x")])],
+            [], [new FactSender("192.168.1.71", "mDNS", 1.2, 12.1)], 0);
+        Assert.Empty(NarrationGuard.Check("AI apps are using about 38% of the CPU. Most broadcast traffic is mDNS from 192.168.1.71.", ["AI-001"], facts));
+        Assert.Contains(NarrationGuard.Check("No clear cause was found; nothing on the network looked wrong today.", [], facts), p => p.Contains("contributing finding AI-001"));
     }
 
     [Theory]

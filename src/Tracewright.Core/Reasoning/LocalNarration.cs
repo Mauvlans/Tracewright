@@ -26,7 +26,11 @@ public sealed class LocalNarration(ModelCatalog catalog, ModelStore store, strin
             var port = FreePort();
             var exe = Path.Combine(store.RuntimeDir(catalog.Runtime), OperatingSystem.IsWindows() ? "llama-server.exe" : "llama-server");
             var threads = Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
-            var psi = new ProcessStartInfo(exe, $"-m \"{store.ModelPath(m)}\" --threads {threads} -c 4096 --host 127.0.0.1 --port {port} --no-webui")
+            // Measured on an i9-12900H, 4 threads, Qwen3-4B (docs/verification/M5.md): the default repacked weights double the
+            // footprint (5.3 GB peak working set). --no-repack runs from the memory-mapped file: 2.9 GB peak, 0.6 GB private,
+            // about 9% slower. A 2048 context with an 8-bit KV cache is enough for the facts (≤ ~1k tokens) plus the reply.
+            var psi = new ProcessStartInfo(exe, $"-m \"{store.ModelPath(m)}\" --threads {threads} -c 2048 -b 512 -ub 256 -ctk q8_0 -ctv q8_0 -fa on --no-repack " +
+                $"--host 127.0.0.1 --port {port} --no-webui")
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true,
                 WorkingDirectory = Path.GetDirectoryName(exe)!,
@@ -54,7 +58,10 @@ public sealed class LocalNarration(ModelCatalog catalog, ModelStore store, strin
         }
         finally
         {
-            if (server is { HasExited: false }) { try { server.Kill(true); } catch { } }
+            if (server is { HasExited: false })
+            {
+                try { server.Kill(true); server.WaitForExit(10_000); } catch { } // the model's RAM is released before the run ends
+            }
             server?.Dispose();
         }
     }

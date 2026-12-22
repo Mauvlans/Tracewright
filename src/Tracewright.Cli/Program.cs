@@ -312,7 +312,7 @@ Func<ReportDocument, CancellationToken, Task<NarrationResult>>? Narration()
     try
     {
         var local = new LocalNarration(ModelCatalog.Load(Path.Combine(contentDir, "models.yaml")), new ModelStore(ModelStore.DefaultRoot),
-            Path.Combine(contentDir, "prompts", "narrate-v2.md"));
+            Path.Combine(contentDir, "prompts", "narrate-v3.md"));
         return local.NarrateAsync;
     }
     catch { return null; } // no catalog: run without an explanation step
