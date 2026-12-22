@@ -1,3 +1,4 @@
+using Tracewright.Core.Fixes;
 using System.CommandLine;
 using System.Security.Principal;
 using System.Text;
@@ -195,7 +196,115 @@ playbooksList.SetHandler(() =>
 });
 var playbooks = new Command("playbooks", "Symptom playbooks.") { playbooksList };
 
-var root = new RootCommand("Tracewright: symptom-to-root-cause troubleshooting for Windows.") { inventory, diagnose, analyze, aiCmd, playbooks };
+// tw fix list|apply|revert, tw verify
+var runOpt = new Option<string>("--run", "Run id (r-yyyyMMdd-HHmmss) or run folder.") { IsRequired = true };
+var fixIdArg = new Argument<string>("fix-id", "A fix id from 'tw fix list'.");
+var yesOpt = new Option<bool>("--yes", "Confirm: apply the change. Without it nothing is changed.");
+string RunDirOf(System.CommandLine.Invocation.InvocationContext ctx)
+{
+    var r = ctx.ParseResult.GetValueForOption(runOpt)!;
+    return Directory.Exists(r) ? Path.GetFullPath(r) : Path.Combine(RunStore.DefaultRoot, r);
+}
+var fixList = new Command("list", "Fixes proposed for a run's findings, and what was applied.") { runOpt, json };
+fixList.SetHandler(ctx =>
+{
+    var rf = RunFixes.Load(RunDirOf(ctx));
+    if (ctx.ParseResult.GetValueForOption(json))
+        Console.Out.WriteLine(JsonSerializer.Serialize(new { rf.RunId, proposals = rf.Proposals, journal = rf.Journal }, TracewrightJson.Options));
+    else
+    {
+        if (rf.Proposals.Count == 0) Console.WriteLine($"No fixes proposed for {rf.RunId} (no findings that Tracewright or you can act on).");
+        foreach (var p in rf.Proposals)
+        {
+            var state = rf.Journal.LastOrDefault(j => j.FixId == p.FixId)?.Status.ToString().ToLowerInvariant();
+            Console.WriteLine($"{(p.ProposeOnly ? "recommendation" : "fix"),-15} {p.FixId}{(state is null ? "" : $"  [{state}]")}");
+            Console.WriteLine($"   {p.Title} ({p.RuleId}, risk {p.Risk.ToString().ToLowerInvariant()}{(p.ResetsNetwork ? ", network drops for a few seconds" : "")})");
+            Console.WriteLine($"   {p.Why}");
+        }
+    }
+    ctx.ExitCode = ExitCodes.Healthy;
+});
+var fixApply = new Command("apply", "Apply one proposed fix (reversible). Requires --yes.") { fixIdArg, runOpt, yesOpt, json };
+fixApply.SetHandler(async ctx =>
+{
+    if (!RequireAdmin(ctx)) return;
+    try
+    {
+        var rf = RunFixes.Load(RunDirOf(ctx));
+        var p = rf.Find(ctx.ParseResult.GetValueForArgument(fixIdArg));
+        if (!ctx.ParseResult.GetValueForOption(yesOpt))
+        {
+            Console.WriteLine($"Would apply: {p.Title}\n  {p.Why}\nRe-run with --yes to apply. Undo any time with: tw fix revert {p.FixId} --run {rf.RunId}");
+            ctx.ExitCode = ExitCodes.Healthy; return;
+        }
+        var e = await new FixEngine(WindowsFixActions.All).ApplyAsync(rf.RunDir, p, true, () => DateTimeOffset.Now, ctx.GetCancellationToken());
+        if (ctx.ParseResult.GetValueForOption(json)) Console.Out.WriteLine(JsonSerializer.Serialize(e, TracewrightJson.Options));
+        else if (e.Status == FixStatus.Applied)
+            Console.WriteLine($"Applied: {p.Title}\nVerify in 15 minutes with: tw verify --run {rf.RunId}\nUndo with: tw fix revert {p.FixId} --run {rf.RunId}");
+        else Console.WriteLine($"Not applied: {e.Error}");
+        ctx.ExitCode = e.Status == FixStatus.Applied ? ExitCodes.Healthy : ExitCodes.Error;
+    }
+    catch (Exception ex) when (ex is FixException or IOException or InvalidDataException)
+    { Console.Error.WriteLine(ex.Message); ctx.ExitCode = ExitCodes.Error; }
+});
+var fixRevert = new Command("revert", "Undo a fix applied in a run (restores the recorded original setting).") { fixIdArg, runOpt, json };
+fixRevert.SetHandler(async ctx =>
+{
+    if (!RequireAdmin(ctx)) return;
+    try
+    {
+        var dir = RunDirOf(ctx);
+        var e = await new FixEngine(WindowsFixActions.All).RevertAsync(dir, ctx.ParseResult.GetValueForArgument(fixIdArg), () => DateTimeOffset.Now, ctx.GetCancellationToken());
+        if (ctx.ParseResult.GetValueForOption(json)) Console.Out.WriteLine(JsonSerializer.Serialize(e, TracewrightJson.Options));
+        else Console.WriteLine(e.Status == FixStatus.Reverted ? $"Reverted {e.FixId}: the original setting is back." : $"Revert failed: {e.Error}");
+        ctx.ExitCode = e.Status == FixStatus.Reverted ? ExitCodes.Healthy : ExitCodes.Error;
+    }
+    catch (Exception ex) when (ex is FixException or IOException or InvalidDataException)
+    { Console.Error.WriteLine(ex.Message); ctx.ExitCode = ExitCodes.Error; }
+});
+var fixCmd = new Command("fix", "List, apply or revert fixes for a run's findings.") { fixList, fixApply, fixRevert };
+
+var verify = new Command("verify", "Re-measure after a fix (waits for the 15-minute gate) and compare before/after.") { runOpt, json };
+verify.SetHandler(async ctx =>
+{
+    if (!RequireAdmin(ctx)) return;
+    try
+    {
+        var rf = RunFixes.Load(RunDirOf(ctx));
+        var applied = rf.LastAppliedAt ?? throw new FixException($"No fix is applied in {rf.RunId}; nothing to verify.");
+        var gateMinutes = RuleThresholds.Load(Path.Combine(contentDir, "rules.yaml")).Gate.Minutes;
+        if (Verifier.GateBlock(new WindowsUptimeProvider().Uptime, applied, DateTimeOffset.Now, gateMinutes) is { } wait)
+        {
+            Console.WriteLine(wait);
+            ctx.ExitCode = ExitCodes.GateNotMet; return;
+        }
+        var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
+            new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
+            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir));
+        Console.WriteLine($"Re-measuring {rf.Symptom} at {rf.Depth} depth...");
+        var progress = new SyncProgress<RunEvent>(e => { if (TextRenderer.RenderEvent(e, false) is { } l && e.Kind != RunEventKind.StepStart) Console.WriteLine(l); });
+        var after = await orchestrator.RunAsync(new DiagnoseRequest(rf.Symptom, rf.Depth, false), progress, ctx.GetCancellationToken());
+        var result = Verifier.Compare(rf.Findings, after.Findings);
+        var doc = new { run = rf.RunId, afterRun = after.RunId, verdict = result.Verdict.ToString(), result.Summary, result.Changes };
+        File.WriteAllText(Path.Combine(rf.RunDir, "verify.json"), JsonSerializer.Serialize(doc, TracewrightJson.Options));
+        if (ctx.ParseResult.GetValueForOption(json)) Console.Out.WriteLine(JsonSerializer.Serialize(doc, TracewrightJson.Options));
+        else
+        {
+            Console.WriteLine();
+            Console.WriteLine(result.Summary);
+            foreach (var c in result.Changes)
+                Console.WriteLine($"  {c.RuleId}  {c.Metric}: {c.Before:0.##} -> {(c.After is { } a ? a.ToString("0.##") : "no longer flagged")} (threshold {c.Threshold:0.##})");
+            if (result.Verdict == VerifyVerdict.Worse)
+                foreach (var j in rf.Journal.Where(j => j.Status == FixStatus.Applied))
+                    Console.WriteLine($"  Revert: tw fix revert {j.FixId} --run {rf.RunId}");
+        }
+        ctx.ExitCode = result.Verdict == VerifyVerdict.Fixed ? ExitCodes.Healthy : ExitCodes.Finding;
+    }
+    catch (Exception ex) when (ex is FixException or IOException or InvalidDataException)
+    { Console.Error.WriteLine(ex.Message); ctx.ExitCode = ExitCodes.Error; }
+});
+
+var root = new RootCommand("Tracewright: symptom-to-root-cause troubleshooting for Windows.") { inventory, diagnose, analyze, aiCmd, playbooks, fixCmd, verify };
 try { return await root.InvokeAsync(args); }
 finally { if (ansi) Console.OutputEncoding = previousEncoding; }
 

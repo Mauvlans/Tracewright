@@ -22,6 +22,7 @@
         <ListBoxItem Tag="Diagnose"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE9D9;" Width="28" VerticalAlignment="Center"/><TextBlock Text="Diagnose"/></StackPanel></ListBoxItem>
         <ListBoxItem Tag="Run"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE9D2;" Width="28" VerticalAlignment="Center"/><TextBlock Text="Investigation"/></StackPanel></ListBoxItem>
         <ListBoxItem Tag="Findings"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE721;" Width="28" VerticalAlignment="Center"/><TextBlock Text="Findings"/></StackPanel></ListBoxItem>
+        <ListBoxItem Tag="Fix"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE90F;" Width="28" VerticalAlignment="Center"/><TextBlock Text="Fix &amp; verify"/></StackPanel></ListBoxItem>
         <ListBoxItem Tag="Inventory"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE950;" Width="28" VerticalAlignment="Center"/><TextBlock Text="Drivers &amp; filters"/></StackPanel></ListBoxItem>
         <ListBoxItem Tag="Ai"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE99A;" Width="28" VerticalAlignment="Center"/><TextBlock Text="AI workloads"/></StackPanel></ListBoxItem>
         <ListBoxItem Tag="History"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE81C;" Width="28" VerticalAlignment="Center"/><TextBlock Text="History"/></StackPanel></ListBoxItem>
@@ -135,6 +136,7 @@
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                 <Button x:Name="OpenFolderButton" Content="Open run folder" Margin="0,0,8,0" Click="OpenFolder_Click"/>
                 <Button x:Name="CopyJsonButton" Content="Copy report (JSON)" Margin="0,0,8,0" Click="CopyJson_Click"/>
+                <Button x:Name="ReviewFixesButton" Content="Review fixes" Margin="0,0,8,0" Visibility="Collapsed" Click="ReviewFixes_Click"/>
                 <Button x:Name="RunAgainButton" Content="Run again" Style="{StaticResource Accent}" Click="RunAgain_Click"/>
               </StackPanel>
               <StackPanel>
@@ -205,6 +207,49 @@
               <StackPanel>
                 <TextBlock Text="Evidence that couldn't be collected" FontWeight="SemiBold"/>
                 <ItemsControl x:Name="GapsList" Margin="0,6,0,0">
+                  <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat=• {0}}" Style="{StaticResource Subtle}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- FIX & VERIFY -->
+        <ScrollViewer x:Name="FixPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <TextBlock Text="Fix &amp; verify" Style="{StaticResource PageTitle}"/>
+            <TextBlock x:Name="FixMeta" Style="{StaticResource Subtle}" TextWrapping="Wrap" Text="Run a diagnosis first. Fixes for its findings appear here."/>
+            <ItemsControl x:Name="FixRows" Margin="0,16,0,0">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <DockPanel>
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
+                        <Button Content="Apply" Style="{StaticResource Accent}" Tag="{Binding FixId}" Visibility="{Binding ApplyVisibility}" Click="ApplyFix_Click" MinWidth="80"/>
+                        <Button Content="Undo" Tag="{Binding FixId}" Visibility="{Binding RevertVisibility}" Click="RevertFix_Click" MinWidth="80" Margin="8,0,0,0"/>
+                      </StackPanel>
+                      <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                          <Border CornerRadius="4" Padding="8,2" Background="{Binding StatusBrush}">
+                            <TextBlock Text="{Binding StatusLabel}" Foreground="White" FontSize="11" FontWeight="SemiBold"/>
+                          </Border>
+                          <TextBlock Text="{Binding Meta}" Style="{StaticResource Subtle}" FontSize="12" Margin="10,2,0,0"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,4" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Why}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Note}" Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding NoteVisibility}"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border x:Name="VerifyCard" Style="{StaticResource Card}" Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock Text="Verify the fix" FontWeight="SemiBold"/>
+                <TextBlock x:Name="VerifyText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <Button x:Name="VerifyButton" Content="Verify now" Style="{StaticResource Accent}" HorizontalAlignment="Left" Margin="0,10,0,0" Click="Verify_Click"/>
+                <ItemsControl x:Name="VerifyChanges" Margin="0,10,0,0">
                   <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat=• {0}}" Style="{StaticResource Subtle}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
                 </ItemsControl>
               </StackPanel>

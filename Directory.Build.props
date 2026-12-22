@@ -3,6 +3,6 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <LangVersion>latest</LangVersion>
-    <Version>0.6.3</Version>
+    <Version>0.7.0</Version>
   </PropertyGroup>
 </Project>
