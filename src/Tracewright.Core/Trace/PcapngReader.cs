@@ -2,15 +2,29 @@ using System.Buffers.Binary;
 
 namespace Tracewright.Core.Trace;
 
-/// <summary>Minimal pcapng reader (SHB/IDB/EPB/SPB) for the Ethernet captures <c>pktmon etl2pcap</c> writes.
-/// Returns frame bytes only; nothing is kept beyond the enumeration.</summary>
+/// <summary>What the reader skipped: frames on links that are not Ethernet (Wi-Fi 802.11, VPN tunnels/raw IP), whose
+/// bytes must never be decoded as Ethernet headers (that produced garbage "senders" on a Wi-Fi + WireGuard laptop).</summary>
+public sealed class PcapngStats
+{
+    public long EthernetFrames { get; internal set; }
+    public long WifiFramesConverted { get; internal set; }
+    public Dictionary<ushort, long> SkippedByLinkType { get; } = new();
+    public long Skipped => SkippedByLinkType.Values.Sum();
+}
+
+/// <summary>Minimal pcapng reader (SHB/IDB/EPB/SPB) for the captures <c>pktmon etl2pcap</c> writes. Yields only frames
+/// from Ethernet interfaces (link type 1); nothing is kept beyond the enumeration.</summary>
 public static class PcapngReader
 {
+    public const ushort LinkEthernet = 1;
+
     private const uint Shb = 0x0A0D0D0A, Idb = 1, Spb = 3, Epb = 6;
     private const uint Magic = 0x1A2B3C4D;
 
-    public static IEnumerable<ReadOnlyMemory<byte>> ReadFrames(Stream s)
+    public static IEnumerable<ReadOnlyMemory<byte>> ReadFrames(Stream s, PcapngStats? stats = null)
     {
+        stats ??= new PcapngStats();
+        var linkTypes = new List<ushort>();
         var header = new byte[8];
         var bigEndian = false;
         var snapLens = new List<uint>();
@@ -33,6 +47,7 @@ public static class PcapngReader
                 if (!bigEndian && BinaryPrimitives.ReadUInt32LittleEndian(magic) != Magic)
                     throw new InvalidDataException("pcapng byte-order magic missing.");
                 snapLens.Clear();
+                linkTypes.Clear();
                 var shbLen = U32(header.AsSpan(4), bigEndian);
                 if (shbLen < 28 || !Skip(s, shbLen - 12)) yield break;
                 continue;
@@ -46,6 +61,7 @@ public static class PcapngReader
             switch (type)
             {
                 case Idb when b.Length >= 8:
+                    linkTypes.Add(bigEndian ? BinaryPrimitives.ReadUInt16BigEndian(b) : BinaryPrimitives.ReadUInt16LittleEndian(b));
                     snapLens.Add(U32(b[4..], bigEndian));
                     break;
                 case Epb when b.Length >= 20:
@@ -53,19 +69,53 @@ public static class PcapngReader
                     var iface = (int)U32(b, bigEndian);
                     var cap = (int)U32(b[12..], bigEndian);
                     if (cap < 0 || 20 + cap > b.Length || iface >= snapLens.Count) break;
-                    yield return body.AsMemory(20, cap);
+                    var f = AsEthernet(body.AsMemory(20, cap), linkTypes[iface], stats);
+                    if (f is { } eth) yield return eth;
                     break;
                 }
                 case Spb when b.Length >= 4 && snapLens.Count > 0:
                 {
                     var orig = U32(b, bigEndian);
                     var cap = (int)Math.Min(Math.Min(orig, snapLens[0] == 0 ? uint.MaxValue : snapLens[0]), (uint)(b.Length - 4));
-                    yield return body.AsMemory(4, cap);
+                    var f = AsEthernet(body.AsMemory(4, cap), linkTypes[0], stats);
+                    if (f is { } eth) yield return eth;
                     break;
                 }
             }
         }
     }
+
+    private static ReadOnlyMemory<byte>? AsEthernet(ReadOnlyMemory<byte> frame, ushort linkType, PcapngStats st)
+    {
+        switch (linkType)
+        {
+            case LinkEthernet:
+                st.EthernetFrames++;
+                return frame;
+            case 105 when Wifi80211.ToEthernet(frame.Span) is { } a:
+                st.WifiFramesConverted++;
+                return a;
+            case 127 when frame.Length >= 4 && BinaryPrimitives.ReadUInt16LittleEndian(frame.Span[2..]) is var rt && rt < frame.Length &&
+                          Wifi80211.ToEthernet(frame.Span[rt..]) is { } b:
+                st.WifiFramesConverted++;
+                return b;
+            default:
+                Skip(st, linkType); // non-data 802.11 frames, tunnels/raw IP, anything else: never decoded as Ethernet
+                return null;
+        }
+    }
+
+    private static void Skip(PcapngStats st, ushort linkType) =>
+        st.SkippedByLinkType[linkType] = st.SkippedByLinkType.GetValueOrDefault(linkType) + 1;
+
+    /// <summary>Plain words for the link types pktmon writes.</summary>
+    public static string LinkName(ushort t) => t switch
+    {
+        105 or 127 or 163 => "Wi-Fi (802.11)",
+        101 or 228 or 229 or 12 or 14 => "tunnel / raw IP (VPN)",
+        0 or 108 => "loopback",
+        _ => $"link type {t}",
+    };
 
     private static uint U32(ReadOnlySpan<byte> b, bool be) =>
         be ? BinaryPrimitives.ReadUInt32BigEndian(b) : BinaryPrimitives.ReadUInt32LittleEndian(b);
