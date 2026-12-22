@@ -41,7 +41,7 @@ jobs:
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item out/payload "out/$name" -Recurse
           Compress-Archive "out/$name" "dist/$name-win-x64.zip"
-          Copy-Item installer/bin/x64/Release/Tracewright.msi "dist/$name-x64.msi"
+          Copy-Item installer/bin/Release/Tracewright.msi "dist/$name-x64.msi"
           Get-ChildItem dist/* | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
