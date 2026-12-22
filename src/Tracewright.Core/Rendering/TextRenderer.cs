@@ -41,6 +41,9 @@ public static class TextRenderer
         }
         foreach (var f in causes) Block(sb, C(Red + Bold, "ROOT CAUSE"), f, C);
         foreach (var f in contributing) Block(sb, C(Yellow + Bold, "CONTRIBUTING"), f, C);
+        // Only a model's text is shown here; the template repeats what is printed above.
+        if (r.Narration is { Source: not Reasoning.NarrationSource.Template } n)
+            sb.AppendLine().AppendLine(C(Bold, "In plain words") + C(Dim, $"  (written by {n.ModelId}, checked against the evidence)")).AppendLine("  " + n.Narrative);
 
         sb.AppendLine().Append($"Run  {r.RunId}   ·   exit code {r.ExitCode} ({Describe(r.ExitCode)})");
         return Ascii(sb.AppendLine().ToString(), ansi);

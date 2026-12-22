@@ -17,6 +17,7 @@ using Tracewright.Core.Fixes;
 using Tracewright.Core.Model;
 using Tracewright.Core.Playbooks;
 using Tracewright.Core.Presentation;
+using Tracewright.Core.Reasoning;
 using Tracewright.Core.Report;
 using Tracewright.Core.Rules;
 using Tracewright.Core.Store;
@@ -68,6 +69,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { ShowError(ex); }
         RefreshUptime();
+        RefreshModels();
         Navigate("Diagnose");
         HandleArgs(Environment.GetCommandLineArgs().Skip(1).ToArray());
     }
@@ -175,9 +177,16 @@ public partial class MainWindow : Window
         progressTimer.Start();
 
         var progress = new Progress<RunEvent>(OnRunEvent);
+        Func<ReportDocument, CancellationToken, Task<NarrationResult>>? narrate = null;
+        try
+        {
+            narrate = new LocalNarration(ModelCatalog.Load(Path.Combine(contentDir, "models.yaml")), new ModelStore(ModelStore.DefaultRoot),
+                Path.Combine(contentDir, "prompts", "narrate-v3.md")).NarrateAsync;
+        }
+        catch { }
         var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
             new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
-            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir));
+            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir), narrate);
         try
         {
             var token = cts.Token;
@@ -274,6 +283,14 @@ public partial class MainWindow : Window
         // The verdict banner already says "too soon" for exit 40; the note is for capped findings.
         GateNote.Visibility = r.Machine.PreGate && r.ExitCode != ExitCodes.GateNotMet ? Visibility.Visible : Visibility.Collapsed;
         GateNoteText.Text = $"This ran {Minutes(TimeSpan.FromMinutes(r.Machine.UptimeMinutes))} after the PC started or woke up, so confidence is capped. Run again after {r.Machine.GateMinutes:0} minutes to confirm.";
+        // A model-written explanation only; the template would repeat the cards below.
+        if (r.Narration is { Source: not NarrationSource.Template } n)
+        {
+            NarrationCard.Visibility = Visibility.Visible;
+            NarrationText.Text = n.Narrative;
+            NarrationMeta.Text = $"Written by the local model {n.ModelId} from the evidence above and checked against it (every number and name). The verdict comes from Tracewright's rules, not the model.";
+        }
+        else NarrationCard.Visibility = Visibility.Collapsed;
         FindingCards.ItemsSource = r.Findings.Select(f => new FindingVm(f, ToneBrush(f.Kind == FindingKind.Cause ? Tone.Bad : Tone.Warn))).ToArray();
         GapsList.ItemsSource = r.Gaps;
         if (r.Ai is { Unavailable: null } ai)
@@ -304,6 +321,51 @@ public partial class MainWindow : Window
         GapsCard.Visibility = r.Gaps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         OpenFolderButton.Visibility = CopyJsonButton.Visibility = Visibility.Visible;
         LoadFixes(runDir);
+    }
+
+    // ---------- local model ----------
+    private sealed record ModelOption(string? Id, string Label);
+
+    private void RefreshModels()
+    {
+        try
+        {
+            var cat = ModelCatalog.Load(Path.Combine(contentDir, "models.yaml"));
+            var store = new ModelStore(ModelStore.DefaultRoot);
+            var options = new List<ModelOption> { new(null, "None: built-in summaries (no download)") };
+            options.AddRange(cat.Models.Select(m => new ModelOption(m.Id,
+                $"{m.Title} · {m.SizeBytes / 1e9:0.0} GB{(store.Installed(m) ? " · installed" : "")}{(m.Id == cat.Default ? " · recommended" : "")}")));
+            ModelChoice.ItemsSource = options;
+            var sel = store.Selected is { } s && cat.Models.Any(m => m.Id == s && store.Installed(m)) ? s : null;
+            ModelChoice.SelectedItem = options.First(o => o.Id == sel);
+            ModelText.Text = sel is null
+                ? "Findings come from Tracewright's rules either way. A local model can add a short explanation in plain words; it runs on this PC only and is checked against the evidence."
+                : $"Explanations are written on this PC by {cat.Get(sel).Title} after the rules decide, and every number and name is checked against the evidence.";
+        }
+        catch (Exception ex) { ModelInfo.Visibility = Visibility.Collapsed; Debug.WriteLine(ex); }
+    }
+
+    private async void ModelApply_Click(object sender, RoutedEventArgs e)
+    {
+        if (ModelChoice.SelectedItem is not ModelOption o) return;
+        var cat = ModelCatalog.Load(Path.Combine(contentDir, "models.yaml"));
+        var store = new ModelStore(ModelStore.DefaultRoot);
+        if (o.Id is null) { store.Select(null); RefreshModels(); return; }
+        var m = cat.Get(o.Id);
+        if (!store.Installed(m) &&
+            MessageBox.Show(this, $"Download {m.Title} ({m.SizeBytes / 1e9:0.0} GB) and the llama.cpp runtime?\n\nLicense: {m.License}\nThe files are checked against a pinned SHA-256 before they are used.",
+                "Download model?", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        ModelApply.IsEnabled = ModelChoice.IsEnabled = StartButton.IsEnabled = false;
+        try
+        {
+            Directory.CreateDirectory(store.Root);
+            SecureDirectory.Ensure(store.Root);
+            var log = new Progress<string>(s => ModelText.Text = s.Trim());
+            await Task.Run(() => LocalNarration.PullAsync(cat, store, m, log, CancellationToken.None));
+            store.Select(m.Id);
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Model not installed", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        finally { ModelApply.IsEnabled = ModelChoice.IsEnabled = StartButton.IsEnabled = true; RefreshModels(); }
     }
 
     // ---------- fix & verify ----------

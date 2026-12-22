@@ -11,7 +11,8 @@ public record InventorySummary(int Drivers, int ThirdPartyDrivers, int MiniFilte
 /// <summary>The single JSON document printed by --json and written as report.json.</summary>
 public record ReportDocument(string SchemaVersion, string RunId, string Symptom, string Depth, string PlaybookHash,
     MachineFacts Machine, IReadOnlyList<Finding> Findings, IReadOnlyList<string> Gaps, InventorySummary InventorySummary,
-    int ExitCode, Tracewright.Core.Ai.AiSnapshot? Ai = null, Tracewright.Core.Trace.TraceDigest? Trace = null, string? ToolVersion = null)
+    int ExitCode, Tracewright.Core.Ai.AiSnapshot? Ai = null, Tracewright.Core.Trace.TraceDigest? Trace = null, string? ToolVersion = null,
+    Tracewright.Core.Reasoning.NarrationResult? Narration = null)
 {
     /// <summary>Tracewright version that produced the run (so uploaded runs can be matched to a build).</summary>
     public static string CurrentVersion => typeof(ReportDocument).Assembly.GetName().Version?.ToString(3) ?? "unknown";

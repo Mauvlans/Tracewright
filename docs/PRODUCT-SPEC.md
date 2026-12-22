@@ -140,19 +140,27 @@ It ships as a GUI (WinUI 3) and a CLI (`tw`). Both run on the same engine.
 - **Ordering rule** (from the origin case): NET-001 is evaluated and reported before any driver or offload rule. If it fires, driver rules are capped at "contributing".
 
 ### 5.7 Reasoner (local LLM)
-- **Runtime:** llama.cpp (native DLL via LLamaSharp or P/Invoke), CPU only, Q4_K_M GGUF.
-- **Default model:** chosen by benchmark (see §12) from Qwen2.5-3B-Instruct, Phi-4-mini, and Llama-3.2-3B. Target ≤ 3 GB RAM resident and ≤ 30 s per reasoning turn on a 4-core laptop.
-- **Allowed actions** (grammar-constrained JSON output):
-  - `request_capture{playbookStep}`
-  - `request_inventory{section}`
-  - `compare_runs{runId}`
-  - `conclude{findingIds, narrative}`
-  - `escalate{reason}`
+*Changed in M5 (2026-12-22):* the model **narrates only**. Rules decide every verdict, and the playbook decides the next step. The planned action grammar (`request_capture`, `request_inventory`, `compare_runs`, `escalate`) is deferred: no playbook has a branching step yet, so the model would have nothing real to choose. The only action left is `conclude{findingIds, narrative}`.
+- **Runtime:** llama.cpp `llama-server` (MIT, CPU build), run as a child process bound to 127.0.0.1 on a free port. It is started for the narration step and killed afterwards, so the model only holds RAM during that step.
+  - *Changed from in-process LLamaSharp:* the install stays small (the runtime is about 28 MB and downloaded only with a model); a native crash can't take down a run; and the eval runs the exact same binary.
+- **Output:** JSON constrained by the server's grammar to `{findingIds: string[], narrative: string}`. The prompt is versioned in the repo at `content/prompts/narrate-v1.md`.
+- **Inputs:** only `NarrationFacts`, built from the decided report:
+  - verdict;
+  - findings with their evidence;
+  - top interrupt drivers;
+  - top broadcast senders;
+  - uptime and the 15-minute wait.
   
-  No free shell and no arbitrary commands.
-- **Inputs:** `evidence.json`, the rule findings, the playbook's next-step menu, and the run history. Prompts are versioned in the repo.
-- **Guardrail:** `conclude` may only reference findings the rules produced. The narrative is checked so that every number it cites exists in the evidence; if not, the narrative is rejected and regenerated once, then replaced with a template.
-- **No model installed:** the engine runs fully without the LLM. Narration comes from templates and the next step follows the playbook's default order.
+  Names are length-capped.
+- **Guardrail (`NarrationGuard`):** the narrative is rejected if:
+  - it references a finding the rules didn't produce, or leaves out a Cause;
+  - it cites a number not in the facts (tolerance follows the precision written, so `12.35` against a fact of `12.3` is rejected);
+  - it names a driver, IP or MAC not in the facts;
+  - it blames anything on a run with no findings.
+  
+  One retry lists the problems back to the model; after that, the template is used.
+- **Models:** `content/models.yaml` pins URL + SHA-256 for the runtime and each model. `tw model pull` verifies the hash before anything is installed, and `tw model use` selects. Nothing is bundled. The default is chosen by the eval (§12, `docs/verification/M5.md`).
+- **No model:** a template narration (verdict plus each finding's plain headline), so the engine runs fully without an LLM.
 
 ### 5.8 Escalation (approach C)
 - Triggers: rules are inconclusive (no cause, or contradictory findings), or the user clicks "Ask a larger model…".

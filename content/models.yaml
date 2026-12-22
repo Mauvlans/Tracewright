@@ -1,0 +1,42 @@
+# Local narration models (spec §5.7). Nothing here is bundled: `tw model pull <id>` downloads the llama.cpp runtime and
+# the model from these URLs and refuses anything whose SHA-256 doesn't match. Models are optional; without one,
+# Tracewright narrates from templates.
+runtime:
+  # llama.cpp CPU build for Windows x64 (MIT). Runs as a localhost-only child process for the narration step, then exits.
+  version: b13597
+  url: https://github.com/ggml-org/llama.cpp/releases/download/b13597/llama-b13597-bin-win-cpu-x64.zip
+  sha256: 3a8c3b12644b3a8ad30b72eab46c876f9cb96cfffc7fdec5f1503ba9573794f2
+  sizeBytes: 27749835
+default: qwen3-4b-2507   # chosen by the M5 eval (docs/verification/M5.md)
+models:
+  - id: qwen2.5-3b
+    title: Qwen2.5 3B Instruct (Q4_K_M)
+    license: Qwen Research License (non-commercial terms; check before commercial use)
+    url: https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf
+    sha256: 9c9f56a391a3abbd5b89d0245bf6106081bcc3173119d4229235dd9d23253f94
+    sizeBytes: 1929903264
+  - id: phi-4-mini
+    title: Phi-4-mini Instruct (Q4_K_M)
+    license: MIT
+    url: https://huggingface.co/bartowski/microsoft_Phi-4-mini-instruct-GGUF/resolve/main/microsoft_Phi-4-mini-instruct-Q4_K_M.gguf
+    sha256: 01999f17c39cc3074afae5e9c539bc82d45f2dd7faa3917c66cbef76fce8c0c2
+    sizeBytes: 2491874688
+  - id: llama-3.2-3b
+    title: Llama 3.2 3B Instruct (Q4_K_M)
+    license: Llama 3.2 Community License
+    url: https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf
+    sha256: 6c1a2b41161032677be168d354123594c0e6e67d2b9227c84f296ad037c728ff
+    sizeBytes: 2019377696
+  - id: qwen3-4b-2507
+    title: Qwen3 4B Instruct 2507 (Q4_K_M)
+    license: Apache-2.0
+    url: https://huggingface.co/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+    sha256: 2fde00ce69dd4899c70d020845e2638353015bba0fdf161b3eb965f2bca4464e
+    sizeBytes: 2497280736
+  - id: qwen3-1.7b
+    title: Qwen3 1.7B (Q4_K_M, thinking off)
+    license: Apache-2.0
+    url: https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf
+    sha256: 72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb
+    sizeBytes: 1282439584
+    requestFields: '{"chat_template_kwargs":{"enable_thinking":false}}'
