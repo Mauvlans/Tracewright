@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.9.0 (M6: release pipeline)
+- MSI installer: Program Files, a Start menu shortcut, and `tw` on the system PATH. Uninstall keeps runs and fix journals in ProgramData.
+- Releases are built by GitHub Actions from the tag, as a zip and an MSI, each with a build-provenance attestation (`gh attestation verify`). Not code-signed yet.
+- CI on every PR: tests on Linux and Windows, an MSI build, and gitleaks.
+- `tw export` and **Export for sharing…**: zip a run with IP and MAC addresses replaced, for bug reports. Traces are never included.
+- Tester program: TESTING.md and a "Run report" issue form.
+
 ## 0.8.0 (M5: local explanation)
 - Optional plain-language explanation by a local model. It runs after the rules decide and never changes the verdict.
 - Runtime: llama.cpp `llama-server` on 127.0.0.1, started only for the explanation step and stopped afterwards (`--no-repack`, 2k context, 8-bit KV cache).
