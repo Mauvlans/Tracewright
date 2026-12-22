@@ -1,0 +1,43 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <!-- Per-machine (Tracewright needs admin anyway). Uninstall removes the program only: runs and the fix journal in
+       C:\ProgramData\Tracewright stay, so a fix applied before uninstalling can still be reverted by a later install. -->
+  <Package Name="Tracewright" Manufacturer="Tracewright contributors" Version="$(var.ProductVersion)"
+           UpgradeCode="{AA18E493-145D-4216-B37B-6D218DCEF3FD}" Scope="perMachine" Language="1033">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Tracewright is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Mauvlans/Tracewright" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/Mauvlans/Tracewright/blob/main/TESTING.md" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Tracewright" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.PayloadDir)\**" />
+    </ComponentGroup>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="{9E2B5785-FB01-465F-B93D-DD634D79A2A0}">
+        <Shortcut Id="AppShortcut" Name="Tracewright" Description="Find out why this PC or its network is slow"
+                  Target="[INSTALLFOLDER]Tracewright.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKLM" Key="Software\Tracewright" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <!-- `tw` on the system PATH for elevated prompts -->
+    <Component Id="PathEntry" Directory="INSTALLFOLDER" Guid="{A2448896-779A-44DF-9BD6-A2680BC76D2F}">
+      <Environment Id="PathTracewright" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set" System="yes" Permanent="no" />
+      <RegistryValue Root="HKLM" Key="Software\Tracewright" Name="PathEntry" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Feature Id="Main" Title="Tracewright">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="PathEntry" />
+    </Feature>
+
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+    <ui:WixUI Id="WixUI_Minimal" />
+  </Package>
+</Wix>

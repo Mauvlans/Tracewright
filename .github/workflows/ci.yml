@@ -18,6 +18,33 @@ jobs:
       # WPF/Windows-only breaks that the Core tests can't see.
       - run: dotnet publish src/Tracewright.Cli -c Release -r win-x64 --self-contained -o out/cli
       - run: dotnet publish src/Tracewright.App -c Release -r win-x64 --self-contained -o out/app
+  installer:
+    # The MSI can only be built on Windows (WiX). Built on every PR so installer breaks show up before a release.
+    runs-on: windows-latest
+    env:
+      VERSION: 0.0.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet test -c Release   # the release job tests on Windows too
+      - name: Publish payload
+        shell: bash
+        run: |
+          ver="${VERSION}"
+          common="-c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:Version=${ver}"
+          dotnet publish src/Tracewright.Cli $common -o out/cli
+          dotnet publish src/Tracewright.App $common -o out/app
+          mkdir -p out/payload
+          cp out/cli/tw.exe out/app/Tracewright.exe out/payload/
+          cp -r content LICENSE THIRD-PARTY-NOTICES.md out/payload/
+      - run: dotnet build installer -c Release -p:ProductVersion=0.0.1 -p:PayloadDir=${{ github.workspace }}\out\payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msi-test
+          path: installer/bin/x64/Release/Tracewright.msi
+          retention-days: 7
   secrets:
     runs-on: ubuntu-latest
     steps:

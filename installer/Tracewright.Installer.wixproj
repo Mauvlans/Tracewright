@@ -1,0 +1,14 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!-- WiX v5 (MS-RL). v6+ add the Open Source Maintenance Fee EULA; v5 keeps the build free of extra terms.
+       Build on Windows: dotnet build installer -c Release -p:ProductVersion=0.9.0 -p:PayloadDir=<folder with tw.exe, Tracewright.exe, content\> -->
+  <PropertyGroup>
+    <OutputName>Tracewright</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">0.0.0</ProductVersion>
+    <DefineConstants>ProductVersion=$(ProductVersion);PayloadDir=$(PayloadDir)</DefineConstants>
+    <SuppressValidation>false</SuppressValidation>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+  </ItemGroup>
+</Project>
