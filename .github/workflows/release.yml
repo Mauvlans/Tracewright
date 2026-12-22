@@ -1,0 +1,43 @@
+name: Release
+# Push a tag like v0.9.0-preview. The zip is built here, not on a developer machine, and gets a signed build-provenance
+# attestation, so anyone can check it came from this repo at that tag:
+#   gh attestation verify Tracewright-<ver>-win-x64.zip -R Mauvlans/Tracewright
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet test -c Release
+      - name: Publish
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          name="Tracewright-${ver}"
+          common="-c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:Version=${ver}"
+          dotnet publish src/Tracewright.Cli $common -o out/cli
+          dotnet publish src/Tracewright.App $common -o out/app
+          mkdir -p "out/${name}"
+          cp out/cli/tw.exe out/app/Tracewright.exe "out/${name}/"
+          cp -r content LICENSE THIRD-PARTY-NOTICES.md "out/${name}/"
+          (cd out && zip -qr "${name}-win-x64.zip" "${name}" && sha256sum "${name}-win-x64.zip" > "${name}-win-x64.zip.sha256")
+          echo "ZIP=out/${name}-win-x64.zip" >> "$GITHUB_ENV"
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ env.ZIP }}
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""; case "$GITHUB_REF_NAME" in *-*) pre="--prerelease";; esac
+          notes=$(awk -v v="## ${GITHUB_REF_NAME#v}" 'index($0,v)==1{f=1;next} /^## /{if(f)exit} f' CHANGELOG.md)
+          gh release create "$GITHUB_REF_NAME" "$ZIP" "$ZIP.sha256" $pre --title "Tracewright ${GITHUB_REF_NAME#v}" \
+            --notes "${notes:-See CHANGELOG.md}"

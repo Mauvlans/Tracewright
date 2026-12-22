@@ -1,0 +1,29 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet test -c Release
+      # The Windows binaries cross-compile from Linux (EnableWindowsTargeting); building them here catches
+      # WPF/Windows-only breaks that the Core tests can't see.
+      - run: dotnet publish src/Tracewright.Cli -c Release -r win-x64 --self-contained -o out/cli
+      - run: dotnet publish src/Tracewright.App -c Release -r win-x64 --self-contained -o out/app
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
