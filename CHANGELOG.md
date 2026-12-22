@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.10.0 (High CPU while idle)
+- New symptom `cpu-idle`. It names the process (and the services inside svchost) keeping the CPU busy, with plain-words names for Windows Update, Search indexing, Defender, OneDrive, memory compression and others. At standard depth, the kernel trace names the driver behind a busy "System" process.
+- Rules IDLE-001 (busy process) and IDLE-002 (kernel threads). Recommendations only, no automatic changes.
+- Keyboard/mouse use during the check is recorded. If the PC was in use, a busy process is reported as contributing, not as the cause.
+- Investigation page tiles follow the symptom (whole-PC CPU for cpu-idle). Findings show the busiest processes.
+- The kernel trace no longer captures packets for symptoms that don't use them.
+
 ## 0.9.0 (M6: release pipeline)
 - MSI installer: Program Files, a Start menu shortcut, and `tw` on the system PATH. Uninstall keeps runs and fix journals in ProgramData.
 - Releases are built by GitHub Actions from the tag, as a zip and an MSI, each with a build-provenance attestation (`gh attestation verify`). Not code-signed yet.

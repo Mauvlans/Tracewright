@@ -1,7 +1,8 @@
 namespace Tracewright.Core.Trace;
 
 /// <summary>One CPU sample (sampled profile, 1 ms) with its kernel stack, top frame first.</summary>
-public readonly record struct ProfileSample(int Cpu, bool InDpc, bool InIsr, ulong[] Frames);
+/// <param name="Pid">Process of the interrupted thread (4 = System: kernel worker threads, i.e. driver code outside DPC/ISR).</param>
+public readonly record struct ProfileSample(int Cpu, bool InDpc, bool InIsr, ulong[] Frames, int Pid = -1);
 
 /// <param name="InclusivePercentOfDpcIsr">Share of all DPC/ISR samples whose stack contains this module.</param>
 /// <param name="WorstCpuPercent">% of that CPU's wall-clock time spent in DPC/ISR with this module on the stack
@@ -19,8 +20,9 @@ public static class DpcStackAggregator
 
     /// <param name="intervalMs">Sampled-profile interval (Windows default 1 ms).</param>
     public static DpcStackDigest Aggregate(IEnumerable<ProfileSample> samples, IEnumerable<KernelModule> modules, double windowSeconds,
-        double intervalMs = 1.0)
+        double intervalMs = 1.0, Func<ProfileSample, bool>? include = null)
     {
+        include ??= s => s.InDpc || s.InIsr;
         var windowMs = Math.Max(windowSeconds, 0.001) * 1000;
         var mods = modules.Where(m => m.Size > 0).OrderBy(m => m.Base).ToArray();
         var bases = mods.Select(m => m.Base).ToArray();
@@ -34,7 +36,7 @@ public static class DpcStackAggregator
         {
             total++;
             perCpuTotal[s.Cpu] = perCpuTotal.GetValueOrDefault(s.Cpu) + 1;
-            if (!s.InDpc && !s.InIsr) continue;
+            if (!include(s)) continue;
             inDpcIsr++;
             if (s.Frames.Length == 0) { noStack++; continue; }
             seen.Clear();

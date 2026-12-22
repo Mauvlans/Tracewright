@@ -106,7 +106,7 @@ public class OrchestratorTests : IDisposable
     private sealed class FakeTrace(Tracewright.Core.Trace.TraceDigest d) : Tracewright.Core.Trace.ITraceCollector
     {
         public int Calls; public TimeSpan Window; public string? Keep;
-        public Task<Tracewright.Core.Trace.TraceDigest> CaptureAsync(TimeSpan window, string? keepRawIn, CancellationToken ct)
+        public Task<Tracewright.Core.Trace.TraceDigest> CaptureAsync(TimeSpan window, string? keepRawIn, CancellationToken ct, bool packets = true)
         { Calls++; Window = window; Keep = keepRawIn; return Task.FromResult(d); }
     }
 

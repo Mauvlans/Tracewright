@@ -47,6 +47,20 @@ public static class FixCatalog
                         "named in the finding (or the most recently added device), or ask your network admin to check the switch.",
                         FixRisk.Low, null, new Dictionary<string, string>()));
                     break;
+                case "IDLE-001" when f.Subject is { } proc:
+                    // Advice comes from the idle catalog when the process is known; never an automatic change (Adam,
+                    // 2026-12-22: recommendations only; stopping someone's service is not something Tracewright should do).
+                    var pc = e.Processes?.Top.FirstOrDefault(x => x.Name.Equals(proc, StringComparison.OrdinalIgnoreCase));
+                    list.Add(new($"idle-process:{proc}", f.RuleId,
+                        pc?.KnownAs is { } k ? $"{k}: what to do" : $"Find out what {proc} is doing",
+                        pc?.Advice is { Length: > 0 } adv ? adv
+                            : $"{proc}{(pc?.Company is { } co ? $" ({co})" : "")} kept working while the PC was idle. Close it, or turn off its start-up " +
+                              "entry if you don't need it. If you don't recognise it, check its name and maker before removing anything.",
+                        FixRisk.Low, null, new Dictionary<string, string> { ["process"] = proc }));
+                    break;
+                case "IDLE-002" when f.Subject is { } kdrv:
+                    list.Add(Vendor(f, kdrv));
+                    break;
                 case "AI-001":
                     list.Add(new("close-ai-apps", f.RuleId, "Close or pause the AI apps listed",
                         "They are competing with your work for CPU, memory or GPU.", FixRisk.Low, null, new Dictionary<string, string>()));

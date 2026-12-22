@@ -71,10 +71,29 @@ public static class RuleExplanations
                 "Local model servers (Ollama, LM Studio) keep models loaded in memory: set them to unload when idle, or use a smaller model.",
                 "Open the AI workloads page to see each app's CPU, memory and GPU/NPU use, and why it counts as AI.",
             ]),
+        ["IDLE-001"] = new(
+            "A program is keeping the CPU busy while the PC is idle",
+            "With nothing open, a Windows PC normally uses a few percent of its CPU. One program or service kept working through " +
+            "the whole check. That keeps the fan running, drains the battery and leaves less CPU for what you start next.",
+            [
+                "If you recognise the program and don't need it running, close it or turn off its start-up entry (Task Manager > Startup apps).",
+                "If you don't recognise it, look up its name and maker before removing anything. If it came from your IT department, tell them.",
+                "Run the check again later: some background work stops on its own.",
+            ]),
+        ["IDLE-002"] = new(
+            "A driver is keeping the CPU busy inside Windows",
+            "The time is being spent in the Windows kernel (the \"System\" process in Task Manager). That is driver code working " +
+            "in the background: storage, file system filters, security products or device drivers.",
+            [
+                "Run the Standard check: its kernel trace names the driver doing the work.",
+                "Update or remove the product that installed that driver; keep chipset and storage drivers current.",
+                "If it started after installing something (backup, antivirus, VPN, device software), uninstall that and compare.",
+            ]),
     };
 
-    /// <summary>Finding-specific wording: when the trace named the sender or the driver, say so in plain words.</summary>
-    public static Explanation For(Model.Finding f)
+    /// <summary>Finding-specific wording: when the trace named the sender or the driver, say so in plain words. With the run's
+    /// process list, a catalogued background process (Defender, Windows Update, Search...) gets its own advice.</summary>
+    public static Explanation For(Model.Finding f, Collectors.ProcessCpuSnapshot? processes = null)
     {
         var x = For(f.RuleId);
         if (f.RuleId == "NET-001" && System.Text.RegularExpressions.Regex.Match(f.Title, @" from (?<src>\S+) \((?<p>[^)]+)\)$") is { Success: true } m)
@@ -91,6 +110,30 @@ public static class RuleExplanations
                 ],
             };
         }
+        if (f is { RuleId: "IDLE-001", Subject: { } proc })
+        {
+            var known = System.Text.RegularExpressions.Regex.Match(f.Title, @"^(?<what>[^:]+): ");
+            var temporary = f.Title.EndsWith("usually temporary", StringComparison.Ordinal);
+            var p = processes?.Top.FirstOrDefault(t => t.Name.Equals(proc, StringComparison.OrdinalIgnoreCase));
+            return x with
+            {
+                Headline = known.Success ? $"{known.Groups["what"].Value} is keeping the CPU busy" : $"{proc} is keeping the CPU busy while the PC is idle",
+                WhatItMeans = (p?.Kind ?? (temporary ? "maintenance" : null)) switch
+                {
+                    "maintenance" => "This is Windows housekeeping. It uses CPU for a while and then stops on its own, usually within the hour.",
+                    "security" => "Your antivirus or security sensor is working in the background. That is normal during a scan, but it " +
+                                  "should not stay this busy all the time.",
+                    "sync" => "Files are being synced to the cloud. It uses CPU until the sync is done.",
+                    "memory" => "Windows is squeezing memory to make room because RAM is nearly full. That costs CPU and makes everything slower.",
+                    _ => x.WhatItMeans,
+                },
+                WhatToDo = p?.Advice is { Length: > 0 } advice
+                    ? [advice, "Run the check again afterwards to confirm the CPU has settled."]
+                    : x.WhatToDo,
+            };
+        }
+        if (f is { RuleId: "IDLE-002", Subject: { } drv })
+            return x with { Headline = $"The driver {drv} is keeping the CPU busy inside Windows" };
         if (f is { RuleId: "NET-002", Subject: { } addOn })
             return x with { Headline = $"The network add-on {addOn} is slowing every packet down" };
         if (f is { RuleId: "NET-003", Subject: { } filter })

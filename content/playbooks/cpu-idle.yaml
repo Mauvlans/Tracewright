@@ -1,0 +1,17 @@
+id: cpu-idle
+title: High CPU while idle
+summary: The fan spins up, the PC feels warm or sluggish, or Task Manager shows CPU use when nothing is open.
+durations:
+  quick: 60s
+  standard: 120s
+# Process CPU time names who is busy; the kernel trace (standard) names the driver behind busy kernel threads or DPCs.
+# No packet capture: it would add its own CPU to the numbers.
+packets: false
+counters:
+  - path: '\Processor Information(_Total)\% Processor Time'
+    perInstance: none
+  - path: '\Processor Information(*)\% DPC Time'
+    perInstance: cpu
+  - path: '\Processor Information(*)\% Interrupt Time'
+    perInstance: cpu
+rules: [IDLE-001, IDLE-002, CPU-001, AI-001]

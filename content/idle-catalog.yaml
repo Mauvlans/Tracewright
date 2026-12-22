@@ -1,0 +1,57 @@
+# Background CPU users Tracewright can name in plain words (cpu-idle playbook, rule IDLE-001).
+# match: process names without .exe, or svc:<service name> for services inside svchost.exe. Case-insensitive.
+# kind:
+#   maintenance = Windows housekeeping that finishes on its own (verdict says "usually temporary")
+#   security    = antivirus / EDR; never advise disabling it
+#   sync        = cloud file sync
+#   memory      = a sign of too little RAM
+#   other       = known, but whether it should stop depends on what is asking it to work
+entries:
+  - match: [TiWorker, TrustedInstaller, svc:TrustedInstaller]
+    what: Windows Update installing or cleaning up system components
+    kind: maintenance
+    advice: Let it finish (it can run for an hour after updates), then check again. If it never stops, open Windows Update, install anything pending and restart.
+  - match: [MoUsoCoreWorker, UsoClient, svc:UsoSvc, svc:wuauserv]
+    what: Windows Update checking for or downloading updates
+    kind: maintenance
+    advice: Let Windows Update finish, then check again.
+  - match: [SearchIndexer, SearchProtocolHost, SearchFilterHost, svc:WSearch]
+    what: Windows Search indexing files
+    kind: maintenance
+    advice: Indexing settles once new or changed files are indexed. If it never settles, open Settings > Privacy & security > Searching Windows > Advanced indexing options, and choose Troubleshoot search and indexing or Rebuild.
+  - match: [CompatTelRunner, svc:DiagTrack]
+    what: Windows compatibility and diagnostics data collection
+    kind: maintenance
+    advice: This runs for a few minutes at a time, usually after updates. Check again later.
+  - match: [svc:SysMain]
+    what: SysMain, which preloads frequently used apps into memory
+    kind: maintenance
+    advice: Busy for a while after a restart or big update. If it never settles, check disk health and free space.
+  - match: [MsMpEng, MpDefenderCoreService, NisSrv, svc:WinDefend]
+    what: Microsoft Defender Antivirus scanning
+    kind: security
+    advice: A scheduled or full scan uses CPU until it finishes. If it is busy all the time, a folder that changes constantly may be scanned over and over. Look at Windows Security > Virus & threat protection > Protection history, and ask your IT admin before adding any exclusion.
+  - match: [MsSense, SenseNdr, SenseIR, SenseCncProxy, SenseTVM]
+    what: Microsoft Defender for Endpoint sensor
+    kind: security
+    advice: This is your organization's security sensor. Report the run to your IT or security team; do not try to stop it.
+  - match: [OneDrive, svc:OneSyncSvc]
+    what: OneDrive syncing files
+    kind: sync
+    advice: Syncing many files or one large file uses CPU until it is done. Check the OneDrive icon in the taskbar for progress.
+  - match: [Memory Compression]
+    what: Windows compressing memory because RAM is nearly full
+    kind: memory
+    advice: Close apps or browser tabs you are not using. If this happens often, the PC needs more RAM.
+  - match: [WmiPrvSE]
+    what: WMI Provider Host answering questions from another program
+    kind: other
+    advice: Something else keeps asking Windows for system information (often a monitoring, management or vendor tool). Event Viewer > Applications and Services Logs > Microsoft > Windows > WMI-Activity > Operational shows which program.
+  - match: [dwm]
+    what: Desktop Window Manager, which draws the screen
+    kind: other
+    advice: Busy when something is animating or playing video. If the screen is still, update the graphics driver.
+  - match: [audiodg]
+    what: Windows audio engine
+    kind: other
+    advice: Busy when sound is playing, usually from audio effects or enhancements. If nothing is playing, look for an app holding the audio device open.
