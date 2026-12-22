@@ -10,6 +10,7 @@ public sealed class Net001NonUnicastStorm : IRule
     {
         var items = new List<EvidenceItem>();
         var adapters = new List<string>();
+        var perfMonStormPps = 0.0;
         foreach (var adapter in e.Inventory.Adapters.Where(a => a.Up && a.Physical))
         {
             var instance = PerfMonInstanceName.Normalize(adapter.Description);
@@ -27,6 +28,7 @@ public sealed class Net001NonUnicastStorm : IRule
 
             var source = $"PerfMon: {adapter.Name} ({adapter.Description})";
             adapters.Add(adapter.Name);
+            perfMonStormPps += nonUnicast.Avg;
             items.Add(new EvidenceItem(CounterNames.NonUnicast, nonUnicast.Avg,
                 highRate ? t.Net001.NonUnicastPps : 300, source));
             if (!highRate && unicast is not null)
@@ -47,7 +49,13 @@ public sealed class Net001NonUnicastStorm : IRule
         }
         var where = adapters.Count > 0 ? $" on {string.Join(", ", adapters)}" : "";
         var title = $"Non-unicast storm{where}";
-        if (packets is { Sources.Count: > 0 })
+        // The trace may only name a sender if it actually saw the storm PerfMon measured. On a Wi-Fi laptop pktmon saw
+        // 0 of 11 pkt/s; a share of almost nothing must not become "the storm is from X".
+        var traceSawIt = perfMonStormPps <= 0 || packets is null || packets.NonUnicastPps >= perfMonStormPps * t.Net001.TraceCoveragePercent / 100;
+        if (packets is { Sources.Count: > 0 } && !traceSawIt)
+            items.Add(new EvidenceItem("Non-unicast packets/sec the packet trace captured (too few to name a sender)", packets.NonUnicastPps,
+                Math.Round(perfMonStormPps * t.Net001.TraceCoveragePercent / 100, 1), "Trace: " + packets.Method));
+        else if (packets is { Sources.Count: > 0 })
         {
             foreach (var s in packets.Sources.Take(3).Where(s => s.SharePercent >= 1))
                 items.Add(new EvidenceItem($"Non-unicast share from {s.Source} ({s.Protocol}, {s.Pps:0} pkt/s captured)", s.SharePercent,

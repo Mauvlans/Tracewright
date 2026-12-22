@@ -13,7 +13,7 @@ public class RuleEngineTests
     private const string Retrans = @"\TCPv4\Segments Retransmitted/sec";
     private static RuleThresholds Thresholds => RuleThresholds.Load(TestFiles.Content("rules.yaml"));
     private static Playbook Playbook => PlaybookLoader.Load(TestFiles.Content("playbooks", "network-slow.yaml"));
-    private static RuleEngine Engine => new([new Net005Retransmits(), new Cpu001DpcHog(), new Net001NonUnicastStorm(), new Ai001ResourceContention()]);
+    private static RuleEngine Engine => RuleCatalog.CreateEngine();
     private static Evidence Load(string fixture) => JsonSerializer.Deserialize<Evidence>(File.ReadAllText(TestFiles.Fixture(fixture)), TracewrightJson.Options)!;
     private static Evidence Change(Evidence e, string metric, double value) => e with
     {
@@ -158,7 +158,7 @@ public class RuleEngineTests
     public void Engine_EnforcesNetFirstAndPreservesRemainingPlaybookOrder()
     {
         var order = new List<string>();
-        var engine = new RuleEngine(new[] { "CPU-001", "NET-001", "NET-005", "AI-001" }.Select(id => new RecordingRule(id, order)));
+        var engine = new RuleEngine(new[] { "CPU-001", "NET-001", "NET-005", "AI-001", "NET-002", "NET-003", "NET-004" }.Select(id => new RecordingRule(id, order)));
         engine.Run(Load("healthy-desktop"), Playbook with { Rules = ["NET-005", "CPU-001", "NET-001"] }, Thresholds);
         Assert.Equal(new[] { "NET-001", "NET-005", "CPU-001" }, order);
     }

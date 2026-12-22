@@ -22,7 +22,14 @@ public sealed class WindowsInventoryCollector : IInventoryCollector
         var lwfs = await Section("ndis", async () => InventoryParsers.ParseBindingsJson(await ProcessRunner.PowerShellAsync(
             "Get-NetAdapterBinding | Select-Object Name,DisplayName,ComponentID,Enabled | ConvertTo-Json -Compress", ct)));
         var adapters = await Section("adapters", async () => InventoryParsers.ParseAdaptersJson(await ProcessRunner.PowerShellAsync(
-            "Get-NetAdapter | Select-Object Name,InterfaceDescription,@{n='Status';e={[string]$_.Status}},HardwareInterface,Speed | ConvertTo-Json -Compress", ct)));
+            "Get-NetAdapter | Select-Object Name,InterfaceDescription,@{n='Status';e={[string]$_.Status}},HardwareInterface,Speed,DriverFileName | ConvertTo-Json -Compress", ct)));
+        try
+        {
+            adapters = NetworkComponents.WithRss(adapters, NetworkComponents.ParseRssJson(await ProcessRunner.PowerShellAsync(
+                "Get-NetAdapterRss -ErrorAction SilentlyContinue | Select-Object Name,Enabled,NumberOfReceiveQueues | ConvertTo-Json -Compress", ct)));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { unavailable["rss"] = ex.Message; }
         var drivers = await Section<DriverInfo>("drivers", async () =>
         {
             var json = await ProcessRunner.PowerShellAsync(
@@ -30,7 +37,30 @@ public sealed class WindowsInventoryCollector : IInventoryCollector
             var windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             return InventoryParsers.ParseSystemDriversJson(json, windowsDir).Select(Describe).ToArray();
         });
-        return new InventorySnapshot(drivers, filters, lwfs, adapters, unavailable);
+        IReadOnlyList<NetworkComponent>? network = null;
+        try
+        {
+            var regs = NetworkComponents.ParseLwfRegistrationsJson(await ProcessRunner.PowerShellAsync(LwfRegistryScript, ct));
+            var wfp = drivers.Where(d => ImportsWfp(d.Path)).Select(d => d.Path).ToArray();
+            network = NetworkComponents.Build(drivers, lwfs, regs, adapters, wfp, Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { unavailable["network roles"] = ex.Message; }
+        return new InventorySnapshot(drivers, filters, lwfs, adapters, unavailable, network);
+    }
+
+    // Network class: each NDIS filter's ComponentId → its service → the driver file (ImagePath).
+    private const string LwfRegistryScript =
+        "$c='HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Network\\{4d36e974-e325-11ce-bfc1-08002be10318}'; " +
+        "Get-ChildItem $c -ErrorAction SilentlyContinue | ForEach-Object { $k=Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue; " +
+        "$svc=(Get-ItemProperty (Join-Path $_.PSPath 'Ndi') -ErrorAction SilentlyContinue).Service; " +
+        "if ($k.ComponentId -and $svc) { $img=(Get-ItemProperty \"HKLM:\\SYSTEM\\CurrentControlSet\\Services\\$svc\" -ErrorAction SilentlyContinue).ImagePath; " +
+        "if ($img) { [pscustomobject]@{ComponentId=$k.ComponentId; Service=$svc; ImagePath=[string]$img; Description=[string]$k.Description} } } } | ConvertTo-Json -Compress";
+
+    private static bool ImportsWfp(string path)
+    {
+        try { using var fs = File.OpenRead(path); return PeImports.Imports(fs, "fwpkclnt.sys"); }
+        catch { return false; }
     }
 
     private static DriverInfo Describe(DriverRow r)

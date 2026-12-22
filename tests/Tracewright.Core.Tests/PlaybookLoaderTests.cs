@@ -12,7 +12,7 @@ public class PlaybookLoaderTests
         var p = PlaybookLoader.Load(path);
         Assert.Equal("network-slow", p.Id);
         Assert.False(string.IsNullOrWhiteSpace(p.Title));
-        Assert.Equal(new[] { "NET-001", "CPU-001", "NET-005", "AI-001" }, p.Rules);
+        Assert.Equal(new[] { "NET-001", "NET-002", "NET-003", "NET-004", "CPU-001", "NET-005", "AI-001" }, p.Rules);
         Assert.Equal(TimeSpan.FromSeconds(60), p.Durations["quick"]);
         Assert.Equal(TimeSpan.FromSeconds(120), p.Durations["standard"]);
         Assert.Matches("^[0-9a-fA-F]{64}$", p.ContentHash);

@@ -42,6 +42,15 @@ public class TraceRuleTests
         Assert.DoesNotContain("ndiscap", new Cpu001DpcHog().Evaluate(e, T)?.Title ?? "");
     }
 
+    [Fact] // Wi-Fi laptop: PerfMon saw the broadcasts, the trace saw almost none -> never name a sender from crumbs
+    public void Net001_TraceMissedTheStorm_NamesNoSender()
+    {
+        var e = Fixture("nov-storm") with { Trace = new TraceDigest(60, null, Packets(92) with { NonUnicastPps = 3 }, []) };
+        var f = new Net001NonUnicastStorm().Evaluate(e, T)!;
+        Assert.DoesNotContain(" from ", f.Title);
+        Assert.Contains(f.Evidence, i => i.Metric.StartsWith("Non-unicast packets/sec the packet trace captured"));
+    }
+
     [Fact]
     public void Net001_NoDominantSource_DoesNotNameOne()
     {

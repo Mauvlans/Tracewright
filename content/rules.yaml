@@ -2,6 +2,7 @@ net001:
   nonUnicastPps: 1000
   ratioToUnicast: 0.5
   topSourceSharePercent: 50   # with a packet trace, name the sender in the title at or above this share
+  traceCoveragePercent: 25    # ...but only if the trace captured at least this % of PerfMon's non-unicast rate
 cpu001:
   dpcPercent: 10
 net005:
@@ -12,3 +13,10 @@ ai001:
   cpuPercent: 25          # all AI workloads together, % of the whole CPU
   memoryPercent: 25       # all AI workloads together, % of physical RAM
   acceleratorPercent: 50  # any single AI workload, GPU/NPU engine busy %
+net002:
+  dpcPercent: 5     # a WFP callout driver (firewall/VPN/EDR add-on) on DPC/ISR stacks, % of one CPU
+net003:
+  dpcPercent: 5     # an NDIS filter bound to the adapter on DPC/ISR stacks, % of one CPU
+net004:
+  dpcPercent: 5     # RSS off only matters when PerfMon shows one CPU this busy with DPC+ISR
+  minCpus: 4

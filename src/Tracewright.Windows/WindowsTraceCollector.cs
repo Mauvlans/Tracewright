@@ -97,7 +97,9 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
                         .Select(n => n.GetPhysicalAddress().ToString()).Where(m => m.Length == 12);
                     // Rates use the time pktmon actually captured (start/stop take seconds), not the nominal window:
                     // on the VM the nominal window under-reported a 5000 pkt/s flood as 4438 pkt/s.
-                    packets = PacketDigest.FromFrames(PcapngReader.ReadFrames(fs), Math.Round(pktClock.Elapsed.TotalSeconds, 1), localMacs);
+                    var pst = new PcapngStats();
+                    packets = PacketDigest.FromFrames(PcapngReader.ReadFrames(fs, pst), Math.Round(pktClock.Elapsed.TotalSeconds, 1), localMacs);
+                    notes.AddRange(LinkNotes(pst));
                 }
                 catch (Exception ex) { notes.Add("packet trace could not be read: " + ex.Message); }
             if (ndisStopped)
@@ -174,6 +176,11 @@ public sealed class WindowsTraceCollector(string contentDir) : ITraceCollector
         }
         catch { return false; }
     }
+
+    /// <summary>Plain-words notes for frames the packet digest could not attribute (VPN tunnels, raw IP, odd links).</summary>
+    internal static IEnumerable<string> LinkNotes(PcapngStats st) =>
+        st.SkippedByLinkType.GroupBy(kv => PcapngReader.LinkName(kv.Key))
+            .Select(g => $"{g.Sum(kv => kv.Value):N0} packets on {g.Key} links were not attributed to a sender");
 
     private static async Task<string> Run(string exe, string args, CancellationToken ct, int[]? ok = null, int timeoutMs = 60_000)
     {

@@ -15,4 +15,4 @@ counters:
     perInstance: cpu
   - path: '\TCPv4\Segments Retransmitted/sec'
     perInstance: none
-rules: [NET-001, CPU-001, NET-005, AI-001]
+rules: [NET-001, NET-002, NET-003, NET-004, CPU-001, NET-005, AI-001]

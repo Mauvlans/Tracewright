@@ -21,7 +21,7 @@ var json = new Option<bool>("--json", "Print one JSON document on stdout; progre
 var nonInteractive = new Option<bool>("--non-interactive", "Never prompt (for SYSTEM / Intune / RMM).");
 
 // tw inventory
-var layer = new Option<string?>("--layer", "minifilter | ndis | drivers | adapters").FromAmong("minifilter", "ndis", "drivers", "adapters");
+var layer = new Option<string?>("--layer", "minifilter | ndis | wfp | drivers | adapters").FromAmong("minifilter", "ndis", "wfp", "drivers", "adapters");
 var thirdParty = new Option<bool>("--third-party", "Only non-Microsoft drivers.");
 var inventory = new Command("inventory", "List drivers, minifilters, NDIS filters and adapters.") { layer, thirdParty, json };
 inventory.SetHandler(async ctx =>
@@ -33,7 +33,7 @@ inventory.SetHandler(async ctx =>
     var drivers = snap.Drivers.Where(d => !tp || d.ThirdParty).ToArray();
     object view = l switch
     {
-        "minifilter" => snap.MiniFilters, "ndis" => snap.Lwfs, "drivers" => drivers, "adapters" => snap.Adapters,
+        "minifilter" => snap.MiniFilters, "ndis" => snap.Lwfs, "wfp" => (object)(snap.Network ?? []), "drivers" => drivers, "adapters" => snap.Adapters,
         _ => snap with { Drivers = drivers },
     };
     if (ctx.ParseResult.GetValueForOption(json))
@@ -115,7 +115,9 @@ analyze.SetHandler(ctx =>
             var dpc = all?.Item1;
             var secs = ctx.ParseResult.GetValueForOption(windowOpt) is > 0 and var s ? s : dpc?.WindowSeconds ?? 60;
             Tracewright.Core.Trace.PacketDigest? packets = null;
-            if (pcap is not null) { using var fs = File.OpenRead(pcap); packets = Tracewright.Core.Trace.PacketDigest.FromFrames(Tracewright.Core.Trace.PcapngReader.ReadFrames(fs), secs); }
+            if (pcap is not null) { using var fs = File.OpenRead(pcap); var pst = new Tracewright.Core.Trace.PcapngStats(); packets = Tracewright.Core.Trace.PacketDigest.FromFrames(Tracewright.Core.Trace.PcapngReader.ReadFrames(fs, pst), secs);
+                Console.WriteLine($"pcapng: {pst.EthernetFrames:N0} Ethernet, {pst.WifiFramesConverted:N0} Wi-Fi converted ({pst.WifiDuplicatesDropped:N0} duplicates dropped), " +
+                    string.Join(", ", pst.SkippedByLinkType.Select(kv => $"{kv.Value:N0} skipped on {Tracewright.Core.Trace.PcapngReader.LinkName(kv.Key)} ({kv.Key})")) ); }
             evidence = new Evidence("2", DateTimeOffset.Now, TimeSpan.FromDays(1), false, [],
                 new InventorySnapshot([], [], [], [], new Dictionary<string, string>()), [], null,
                 new Tracewright.Core.Trace.TraceDigest(secs, dpc, packets, dpc?.Notes ?? [], all?.Item2));
@@ -211,12 +213,19 @@ static void PrintInventory(InventorySnapshot s, IReadOnlyList<DriverInfo> driver
     if (layer is null or "adapters")
     {
         Console.WriteLine("ADAPTERS");
-        foreach (var a in s.Adapters) Console.WriteLine($"  {a.Name,-28} {(a.Up ? "up" : "down"),-5} {(a.Physical ? "physical" : "virtual"),-9} {a.Description}");
+        foreach (var a in s.Adapters) Console.WriteLine($"  {a.Name,-28} {(a.Up ? "up" : "down"),-5} {(a.Physical ? "physical" : "virtual"),-9} " +
+            $"{(a.RssEnabled is null ? "" : a.RssEnabled.Value ? "RSS on" : "RSS OFF"),-8} {a.DriverFile ?? "",-18} {a.Description}");
     }
     if (layer is null or "ndis")
     {
         Console.WriteLine("NDIS FILTERS (LWF)");
         foreach (var b in s.Lwfs) Console.WriteLine($"  {b.Adapter,-28} {(b.Enabled ? "enabled" : "disabled"),-9} {b.ComponentId,-24} {b.DisplayName}");
+    }
+    if (layer is null or "ndis" or "wfp")
+    {
+        Console.WriteLine("NETWORK ADD-ONS (WFP callout drivers)");
+        foreach (var n in (s.Network ?? []).Where(n => n.Role == NetRole.WfpCallout))
+            Console.WriteLine($"  {(n.ThirdParty ? "3P" : "  ")} {n.DriverFile,-24} {n.Name}");
     }
     if (layer is null or "minifilter")
     {

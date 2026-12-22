@@ -60,6 +60,6 @@ public sealed class Cpu001DpcHog : IRule
         else if (hog is not null) title += $" by {hog.Module}";
         else if (anyOver is { } disp)
             title += $" in Windows network/driver dispatch ({disp.Module}); the driver underneath needs a stack trace";
-        return new Finding(Id, title, FindingKind.Cause, 3, items);
+        return new Finding(Id, title, FindingKind.Cause, 3, items, stackHog?.Module ?? hog?.Module);
     }
 }

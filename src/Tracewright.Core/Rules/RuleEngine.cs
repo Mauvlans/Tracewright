@@ -17,12 +17,18 @@ public sealed class RuleEngine(IEnumerable<IRule> rules)
             .ToArray();
         var findings = selected.Select(rule => rule.Evaluate(e, t)).OfType<Finding>().ToArray();
         var storm = findings.Any(f => f.RuleId == "NET-001");
-        var dpc = findings.Any(f => f.RuleId == "CPU-001");
+        var dpc = findings.Any(f => f.RuleId is "CPU-001" or "NET-002" or "NET-003");
         var preGate = e.PreGate || e.Uptime < TimeSpan.FromMinutes(t.Gate.Minutes);
+        // The specific network-driver rule beats the generic CPU-001 when both name the same driver.
+        var specific = findings.Where(f => f.RuleId is "NET-002" or "NET-003" && f.Subject is not null)
+            .Select(f => f.Subject!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return findings.Where(f => f.RuleId != "NET-005" || !dpc)
+            // A generic CPU-001 (no driver named, or the same driver) is explained by the specific network-driver finding.
+            .Where(f => !(f.RuleId == "CPU-001" && specific.Count > 0 && (f.Subject is null || specific.Contains(f.Subject))))
             .Select(f => f with
             {
-                Kind = f.RuleId == "CPU-001" && storm ? FindingKind.Contributing : f.Kind,
+                // Origin-case ordering: with a storm, driver/offload findings are capped at contributing.
+                Kind = storm && f.RuleId is "CPU-001" or "NET-002" or "NET-003" or "NET-004" ? FindingKind.Contributing : f.Kind,
                 Confidence = preGate ? Math.Min(f.Confidence, 2) : f.Confidence
             }).ToArray();
     }
