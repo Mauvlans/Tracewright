@@ -89,6 +89,12 @@ public static class PcapngReader
     {
         switch (linkType)
         {
+            case LinkEthernet when LooksLikeRawIPv4(frame.Span):
+                // Seen on a real Wi-Fi + WireGuard laptop: tunnel packets written under the Ethernet link type. A real
+                // Ethernet frame cannot start with a valid IPv4 header (0x45.. as a destination MAC is a bogus multicast
+                // address, and the header checksum must also match), so this test does not misfire on real traffic.
+                Skip(st, 228);
+                return null;
             case LinkEthernet:
                 st.EthernetFrames++;
                 return frame;
@@ -103,6 +109,17 @@ public static class PcapngReader
                 Skip(st, linkType); // non-data 802.11 frames, tunnels/raw IP, anything else: never decoded as Ethernet
                 return null;
         }
+    }
+
+    public static bool LooksLikeRawIPv4(ReadOnlySpan<byte> f)
+    {
+        if (f.Length < 20 || f[0] >> 4 != 4) return false;
+        var ihl = (f[0] & 0xF) * 4;
+        if (ihl < 20 || f.Length < ihl) return false;
+        uint sum = 0;
+        for (var i = 0; i < ihl; i += 2) sum += (uint)(f[i] << 8 | f[i + 1]);
+        while (sum >> 16 != 0) sum = (sum & 0xFFFF) + (sum >> 16);
+        return sum == 0xFFFF;
     }
 
     private static void Skip(PcapngStats st, ushort linkType) =>

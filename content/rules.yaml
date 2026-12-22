@@ -2,6 +2,7 @@ net001:
   nonUnicastPps: 1000
   ratioToUnicast: 0.5
   topSourceSharePercent: 50   # with a packet trace, name the sender in the title at or above this share
+  traceCoveragePercent: 25    # ...but only if the trace captured at least this % of PerfMon's non-unicast rate
 cpu001:
   dpcPercent: 10
 net005:

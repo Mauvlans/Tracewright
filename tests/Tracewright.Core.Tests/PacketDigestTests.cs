@@ -99,6 +99,30 @@ public class PacketDigestTests
         Assert.Equal("tunnel / raw IP (VPN)", PcapngReader.LinkName(228));
     }
 
+    /// <summary>IPv4 header (TTL 1, UDP, 10.0.0.12 → 239.255.255.250) with a correct checksum, as seen on the laptop.</summary>
+    private static byte[] RawIPv4(ushort id)
+    {
+        var h = new byte[] { 0x45, 0, 0, 0x5c, (byte)(id >> 8), (byte)id, 0, 0, 1, 0x11, 0, 0, 10, 0, 0, 12, 239, 255, 255, 250 };
+        uint sum = 0;
+        for (var i = 0; i < 20; i += 2) sum += (uint)(h[i] << 8 | h[i + 1]);
+        while (sum >> 16 != 0) sum = (sum & 0xFFFF) + (sum >> 16);
+        var c = (ushort)~sum; h[10] = (byte)(c >> 8); h[11] = (byte)c;
+        return h.Concat(new byte[12]).ToArray();
+    }
+
+    [Fact] // Second laptop run: the same fake "00:00:01:11:01:xx / EtherType 0x0A00" senders came back under link type 1
+    public void Reader_RawIPv4UnderEthernetLinkType_IsSkipped_RealEthernetIsNot()
+    {
+        var stats = new PcapngStats();
+        var frames = new[] { RawIPv4(0x0101), RawIPv4(0x0102), Udp4(SsdpMac, Mac(61), "192.168.1.61", "239.255.255.250", 1900), Arp(Mac(1), "192.168.1.1") };
+        var read = PcapngReader.ReadFrames(new MemoryStream(Pcapng(frames)), stats).ToArray();
+        Assert.Equal(2, read.Length);
+        Assert.Equal(2, stats.SkippedByLinkType[228]);
+        Assert.Equal(2, stats.EthernetFrames);
+        var corrupt = RawIPv4(0x0103); corrupt[11] ^= 0xFF;   // checksum wrong: not provably IPv4, left alone
+        Assert.False(PcapngReader.LooksLikeRawIPv4(corrupt));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
