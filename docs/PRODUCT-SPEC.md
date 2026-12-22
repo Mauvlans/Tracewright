@@ -322,7 +322,7 @@ docs/                          this spec, design record, ADRs
 | M3 | **GUI (WPF, Fluent theme), P0**: Diagnose, Investigation, Findings, Drivers & filters, Settings wired to the live engine; light/dark | End user can run a diagnosis without the CLI on a clean Win11 VM |
 | M4 | FixEngine + Verifier + gate (+ Fix & verify screen) | Fix tests pass on VM; before/after report. **In progress 2026-12-22:** engine, catalog (RSS enable, NDIS filter unbind, recommendations), `tw fix list/apply/revert`, `tw verify`, and the GUI Fix & verify page. Verified on the VM (`docs/verification/M4.md`) |
 | M5 | Reasoner (local LLM) + model eval | Default model chosen by eval; guardrail rejects unsupported claims |
-| M6 | Open-source release: public repo, MIT license, signed release builds, installer (MSIX/winget), CONTRIBUTING, tester program | First external testers running it |
+| M6 | Open-source release: public repo, MIT license, signed release builds, installer (MSIX/winget), CONTRIBUTING, tester program | First external testers running it. *Changed 2026-12-22 (Adam):* previews ship unsigned with build-provenance attestations; signing later via Azure Artifact Signing. Installer is an MSI (WiX v5); MSIX needs signing. winget waits for a signed release |
 
 *Reordered 2026-12-14:* the GUI moved from M5 to M3 because a simple end-user GUI is P0.
 

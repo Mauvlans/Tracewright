@@ -319,7 +319,7 @@ public partial class MainWindow : Window
         }
         else TraceCard.Visibility = Visibility.Collapsed;
         GapsCard.Visibility = r.Gaps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        OpenFolderButton.Visibility = CopyJsonButton.Visibility = Visibility.Visible;
+        OpenFolderButton.Visibility = CopyJsonButton.Visibility = ExportButton.Visibility = Visibility.Visible;
         LoadFixes(runDir);
     }
 
@@ -482,13 +482,35 @@ public partial class MainWindow : Window
         GapsCard.Visibility = Visibility.Collapsed;
         AiRunCard.Visibility = Visibility.Collapsed;
         TraceCard.Visibility = Visibility.Collapsed;
-        OpenFolderButton.Visibility = CopyJsonButton.Visibility = Visibility.Collapsed;
+        OpenFolderButton.Visibility = CopyJsonButton.Visibility = ExportButton.Visibility = Visibility.Collapsed;
     }
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
     {
         if (shown is { } s && Directory.Exists(s.RunDir))
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"\"{s.RunDir}\"") { UseShellExecute = false });
+    }
+
+    private void Export_Click(object sender, RoutedEventArgs e)
+    {
+        if (shown is not { } s || !Directory.Exists(s.RunDir)) return;
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export run for sharing",
+            FileName = $"{Path.GetFileName(s.RunDir)}-redacted.zip",
+            Filter = "Zip archive (*.zip)|*.zip",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var r = RunExport.Create(s.RunDir, dlg.FileName);
+            MessageBox.Show(this, $"Saved {Path.GetFileName(r.ZipPath)}.\n\n{r.AddressesRedacted} IP and {r.MacsRedacted} MAC addresses were replaced (the device vendor part of each MAC is kept). Traces are not included.",
+                "Exported", MessageBoxButton.OK, MessageBoxImage.Information);
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{r.ZipPath}\"") { UseShellExecute = false });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        { MessageBox.Show(this, ex.Message, "Export failed", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private void CopyJson_Click(object sender, RoutedEventArgs e)

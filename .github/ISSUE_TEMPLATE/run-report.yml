@@ -1,0 +1,53 @@
+name: Run report (tester)
+description: Share a Tracewright run, whether it got the cause right or wrong.
+labels: [tester-run]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. **Attach the redacted export only.** Use *Export for sharing…* on the Findings page,
+        or `tw export --run <id>`. It replaces IP and MAC addresses. Never attach `.etl` or `.pcapng` traces here:
+        they can contain packet headers from your whole network.
+  - type: input
+    id: version
+    attributes:
+      label: Tracewright version
+      description: Shown at the bottom left of the app, or from `tw --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: Was the result right?
+      options:
+        - "Yes: it found the real cause"
+        - "Yes: healthy, and the PC really was fine"
+        - "No: it blamed the wrong thing"
+        - "No: it said healthy, but something was wrong"
+        - "Not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: symptom
+    attributes:
+      label: What was wrong with the PC?
+      description: What you noticed, when it started, and anything you already tried.
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options: [Wired Ethernet, Wi-Fi, "Wi-Fi + VPN", "Wired + VPN", Other]
+  - type: textarea
+    id: explanation
+    attributes:
+      label: Plain-language explanation (if you use a local model)
+      description: Paste it if anything in it was wrong or confusing.
+  - type: textarea
+    id: export
+    attributes:
+      label: Redacted export
+      description: Drag the `r-…-redacted.zip` file here.
+    validations:
+      required: true

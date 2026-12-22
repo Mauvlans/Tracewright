@@ -369,9 +369,32 @@ modelUse.SetHandler(ctx =>
     }
     catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); ctx.ExitCode = ExitCodes.Error; }
 });
+// tw export --run <id>
+var outOpt = new Option<string?>("--out", "Zip path (default: <run id>-redacted.zip in the current folder).");
+var noRedactOpt = new Option<bool>("--no-redact", "Keep IP and MAC addresses (only for sharing privately).");
+var export = new Command("export", "Zip a run's report and evidence for sharing; IP and MAC addresses are redacted.") { runOpt, outOpt, noRedactOpt };
+export.SetHandler(ctx =>
+{
+    if (!RequireAdmin(ctx)) return;
+    var dir = RunDirOf(ctx);
+    if (!Directory.Exists(dir)) { Console.Error.WriteLine($"Run not found: {dir}"); ctx.ExitCode = ExitCodes.Error; return; }
+    var redact = !ctx.ParseResult.GetValueForOption(noRedactOpt);
+    var zip = Path.GetFullPath(ctx.ParseResult.GetValueForOption(outOpt) ?? $"{Path.GetFileName(dir)}{(redact ? "-redacted" : "")}.zip");
+    try
+    {
+        var r = RunExport.Create(dir, zip, redact);
+        Console.WriteLine(redact
+            ? $"Wrote {r.ZipPath}\n  {string.Join(", ", r.Files)}; {r.AddressesRedacted} IP and {r.MacsRedacted} MAC addresses replaced. Traces are not included."
+            : $"Wrote {r.ZipPath}\n  NOT redacted: it contains IP and MAC addresses from your network.");
+        ctx.ExitCode = ExitCodes.Healthy;
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+    { Console.Error.WriteLine(ex.Message); ctx.ExitCode = ExitCodes.Error; }
+});
+
 var modelCmd = new Command("model", "Optional local model that writes the plain-language explanation.") { modelList, modelPull, modelUse };
 
-var root = new RootCommand("Tracewright: symptom-to-root-cause troubleshooting for Windows.") { inventory, diagnose, analyze, aiCmd, playbooks, fixCmd, verify, modelCmd };
+var root = new RootCommand("Tracewright: symptom-to-root-cause troubleshooting for Windows.") { inventory, diagnose, analyze, aiCmd, playbooks, fixCmd, verify, modelCmd, export };
 try { return await root.InvokeAsync(args); }
 finally { if (ansi) Console.OutputEncoding = previousEncoding; }
 

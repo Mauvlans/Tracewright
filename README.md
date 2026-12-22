@@ -10,10 +10,17 @@ You describe what's wrong ("the network is slow"). Tracewright collects evidence
 
 Deterministic rules turn that evidence into a root cause, with the numbers behind it. Fixes are proposed, never applied without your confirmation, and can be undone. An optional local model can add a short plain-language explanation. It never decides anything.
 
-> **Status: preview (v0.8).** A desktop app (`Tracewright.exe`) and a CLI (`tw`) diagnose the `network-slow` symptom. Not ready for production use.
+> **Status: preview (v0.9).** A desktop app (`Tracewright.exe`) and a CLI (`tw`) diagnose the `network-slow` symptom. Not ready for production use.
 
 ![Findings screen](docs/screenshots/findings-explanation.png)
 *Desktop app: Findings after a 5,000 pkt/s multicast flood in the lab, with the optional local-model explanation.*
+
+## Install
+Download `Tracewright-<version>-x64.msi` (or the portable zip) from [Releases](https://github.com/Mauvlans/Tracewright/releases).
+- The MSI adds a Start menu entry and puts `tw` on the PATH.
+- Preview builds aren't code-signed yet, so SmartScreen will warn. Check a download with `gh attestation verify <file> -R Mauvlans/Tracewright`.
+
+Testers: see [TESTING.md](TESTING.md).
 
 ## Usage
 
@@ -28,6 +35,7 @@ tw fix apply <fix> --run <id> --yes                # backs up, applies, reads ba
 tw verify --run <id>                               # re-measures after 15 min uptime: Fixed / Not fixed
 tw ai                                              # AI apps, agents and model servers + their CPU/RAM/GPU/NPU
 tw model list | pull <id> | use <id|none>          # optional local model for the explanation
+tw export --run <id>                               # zip a run for a bug report (IP/MAC addresses redacted)
 ```
 
 | Exit code | Meaning |
@@ -61,7 +69,7 @@ The verdict always comes from the rules. A local model can turn the findings int
 - **Reversible by default.** Every fix backs up first, gets read back, and comes with a revert.
 - **Local only.** No telemetry. Traces never leave the machine.
 
-Real-Windows verification: [M1](docs/verification/M1.md) · [M2](docs/verification/M2.md) · [M4](docs/verification/M4.md) · [M5](docs/verification/M5.md).
+Real-Windows verification: [M1](docs/verification/M1.md) · [M2](docs/verification/M2.md) · [M4](docs/verification/M4.md) · [M5](docs/verification/M5.md) · [M6](docs/verification/M6.md).
 
 ## Build
 Requires the .NET 10 SDK. Builds on Windows or Linux; it runs on Windows 10 22H2+ / 11 / Server 2019+.

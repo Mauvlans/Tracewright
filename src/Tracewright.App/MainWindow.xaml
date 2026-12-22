@@ -149,6 +149,8 @@
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                 <Button x:Name="OpenFolderButton" Content="Open run folder" Margin="0,0,8,0" Click="OpenFolder_Click"/>
                 <Button x:Name="CopyJsonButton" Content="Copy report (JSON)" Margin="0,0,8,0" Click="CopyJson_Click"/>
+                <Button x:Name="ExportButton" Content="Export for sharing…" Margin="0,0,8,0" Click="Export_Click"
+                        ToolTip="Saves a zip of this run with IP and MAC addresses replaced, for a bug report or forum post. Traces are not included."/>
                 <Button x:Name="ReviewFixesButton" Content="Review fixes" Margin="0,0,8,0" Visibility="Collapsed" Click="ReviewFixes_Click"/>
                 <Button x:Name="RunAgainButton" Content="Run again" Style="{StaticResource Accent}" Click="RunAgain_Click"/>
               </StackPanel>
