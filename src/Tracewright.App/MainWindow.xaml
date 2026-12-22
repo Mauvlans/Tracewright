@@ -66,6 +66,19 @@
                 </StackPanel>
               </StackPanel>
             </Border>
+            <Border x:Name="ModelInfo" Style="{StaticResource Card}" Margin="0,12,0,0">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8BD;" FontSize="18" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Top" Margin="0,2,12,0"/>
+                <StackPanel MaxWidth="720">
+                  <TextBlock FontWeight="SemiBold" Text="Plain-language explanation (optional)"/>
+                  <TextBlock x:Name="ModelText" Style="{StaticResource Subtle}" TextWrapping="Wrap"/>
+                  <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <ComboBox x:Name="ModelChoice" Width="420" DisplayMemberPath="Label"/>
+                    <Button x:Name="ModelApply" Content="Use" Margin="8,0,0,0" MinWidth="80" Click="ModelApply_Click"/>
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+            </Border>
             <Button x:Name="StartButton" Content="Start investigation" Style="{StaticResource Accent}" HorizontalAlignment="Left" Margin="0,24,0,0" Click="Start_Click"/>
           </StackPanel>
         </ScrollViewer>
@@ -154,6 +167,13 @@
               <StackPanel>
                 <TextBlock x:Name="VerdictTitle" FontSize="20" FontWeight="SemiBold" Foreground="White"/>
                 <TextBlock x:Name="VerdictDetail" Foreground="White" TextWrapping="Wrap" Margin="0,4,0,0"/>
+              </StackPanel>
+            </Border>
+            <Border x:Name="NarrationCard" Style="{StaticResource Card}" Margin="0,12,0,0" Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock Text="In plain words" FontWeight="SemiBold"/>
+                <TextBlock x:Name="NarrationText" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                <TextBlock x:Name="NarrationMeta" Style="{StaticResource Subtle}" FontSize="12" Margin="0,6,0,0"/>
               </StackPanel>
             </Border>
             <ItemsControl x:Name="FindingCards" Margin="0,12,0,0">

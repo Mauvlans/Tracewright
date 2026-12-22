@@ -62,6 +62,24 @@ public class OrchestratorTests : IDisposable
         Assert.Equal(64, report.RootElement.GetProperty("playbookHash").GetString()!.Length);
     }
 
+    [Fact] // M5: the explanation is a separate step, stored in report.json, and never changes the verdict
+    public async Task Run_WithNarrator_StoresNarration_AsItsOwnStep_VerdictUnchanged()
+    {
+        var e = Fixture("nov-storm");
+        var events = new List<RunEvent>();
+        var o = new DiagnoseOrchestrator(new FakeInventory(e.Inventory), new FakeSampler(e.Counters), new FakeUptime(e.Uptime),
+            RuleCatalog.CreateEngine(), new RunStore(root), Path.Combine(AppContext.BaseDirectory, "content"),
+            narrate: (rep, ct) => new Tracewright.Core.Reasoning.Narrator(null, "sys").NarrateAsync(rep, ct));
+        var r = await o.RunAsync(new DiagnoseRequest("network-slow", "quick"), new SyncProgressForTests<RunEvent>(events.Add), default);
+        Assert.Equal(10, r.ExitCode);
+        Assert.StartsWith("Problem found", r.Report.Narration!.Narrative);
+        Assert.Contains(events, x => x.Message == "Explanation: template");
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(r.RunDir, "report.json")));
+        Assert.Contains("Main cause", doc.RootElement.GetProperty("narration").GetProperty("narrative").GetString());
+    }
+
+    private sealed class SyncProgressForTests<T>(Action<T> a) : IProgress<T> { public void Report(T v) => a(v); }
+
     private sealed class FakeAi(Tracewright.Core.Ai.AiSnapshot snap) : Tracewright.Core.Ai.IAiCollector
     {
         public TimeSpan? Window;

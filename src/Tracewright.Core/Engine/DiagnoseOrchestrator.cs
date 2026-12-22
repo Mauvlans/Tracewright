@@ -13,7 +13,8 @@ public record DiagnoseResult(string RunId, Evidence Evidence, IReadOnlyList<Find
 
 public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSampler sampler, IUptimeProvider uptime,
     RuleEngine rules, RunStore store, string contentDir, Tracewright.Core.Ai.IAiCollector? ai = null,
-    Tracewright.Core.Trace.ITraceCollector? trace = null)
+    Tracewright.Core.Trace.ITraceCollector? trace = null,
+    Func<ReportDocument, CancellationToken, Task<Tracewright.Core.Reasoning.NarrationResult>>? narrate = null)
 {
     public static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(1);
 
@@ -90,6 +91,17 @@ public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSample
 
             var exit = ExitCodes.From(findings, preGate, gaps.Count > 0);
             var report = ReportDocument.Create(runId, r, playbook, evidence, findings, exit, thresholds.Gate.Minutes);
+            if (narrate is not null)
+            {
+                // The explanation never changes the verdict: it is written from the decided report, checked, and falls
+                // back to a template. It is its own step so a slow model is visible, not a hang.
+                var n = await Step(progress, "Explanation", () => narrate(report, ct),
+                    x => x.Source == Tracewright.Core.Reasoning.NarrationSource.Template
+                        ? (x.ModelId is null ? "template" : $"template ({x.ModelId}'s text was rejected or it could not run)")
+                        : $"written by {x.ModelId}{(x.Source == Tracewright.Core.Reasoning.NarrationSource.ModelAfterRetry ? " (second try)" : "")}",
+                    x => x.ModelId is not null && x.Source == Tracewright.Core.Reasoning.NarrationSource.Template);
+                report = report with { Narration = n };
+            }
             store.Write(runDir, "inventory.json", inventory);
             store.Write(runDir, "evidence.json", evidence);
             store.Write(runDir, "findings.json", findings);

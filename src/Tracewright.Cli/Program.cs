@@ -1,3 +1,5 @@
+using Tracewright.Core.Report;
+using Tracewright.Core.Reasoning;
 using Tracewright.Core.Fixes;
 using System.CommandLine;
 using System.Security.Principal;
@@ -58,7 +60,7 @@ diagnose.SetHandler(async ctx =>
     var logAnsi = !asJson && ansi; // --json: plain progress on stderr (VT was only negotiated for stdout)
     var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
         new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
-        new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir));
+        new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir), Narration());
     if (await WindowsTraceCollector.CleanupOrphansAsync(ctx.GetCancellationToken()))
         log.WriteLine("Stopped a trace left running by an earlier Tracewright run that was killed.");
     var sep = logAnsi ? "  ·  " : "  |  ";
@@ -304,7 +306,72 @@ verify.SetHandler(async ctx =>
     { Console.Error.WriteLine(ex.Message); ctx.ExitCode = ExitCodes.Error; }
 });
 
-var root = new RootCommand("Tracewright: symptom-to-root-cause troubleshooting for Windows.") { inventory, diagnose, analyze, aiCmd, playbooks, fixCmd, verify };
+// tw model list|pull|use
+Func<ReportDocument, CancellationToken, Task<NarrationResult>>? Narration()
+{
+    try
+    {
+        var local = new LocalNarration(ModelCatalog.Load(Path.Combine(contentDir, "models.yaml")), new ModelStore(ModelStore.DefaultRoot),
+            Path.Combine(contentDir, "prompts", "narrate-v2.md"));
+        return local.NarrateAsync;
+    }
+    catch { return null; } // no catalog: run without an explanation step
+}
+var modelIdArg = new Argument<string>("model-id", "A model id from 'tw model list', or 'none'.");
+var modelList = new Command("list", "Local models for the plain-language explanation, and which is selected.") { json };
+modelList.SetHandler(ctx =>
+{
+    var cat = ModelCatalog.Load(Path.Combine(contentDir, "models.yaml"));
+    var store = new ModelStore(ModelStore.DefaultRoot);
+    if (ctx.ParseResult.GetValueForOption(json))
+        Console.Out.WriteLine(JsonSerializer.Serialize(new { selected = store.Selected, recommended = cat.Default,
+            models = cat.Models.Select(m => new { m.Id, m.Title, m.License, m.SizeBytes, installed = store.Installed(m) }) }, TracewrightJson.Options));
+    else
+    {
+        Console.WriteLine($"Selected: {store.Selected ?? "none (explanations come from templates)"}   Recommended: {cat.Default}");
+        foreach (var m in cat.Models)
+            Console.WriteLine($"  {(store.Selected == m.Id ? "*" : " ")} {m.Id,-16} {(store.Installed(m) ? "installed" : "-"),-10} {m.SizeBytes / 1e9,4:0.0} GB  {m.Title}  [{m.License}]");
+    }
+    ctx.ExitCode = ExitCodes.Healthy;
+});
+var modelPull = new Command("pull", "Download and verify a model (and the llama.cpp runtime) from models.yaml.") { modelIdArg };
+modelPull.SetHandler(async ctx =>
+{
+    if (!RequireAdmin(ctx)) return;
+    try
+    {
+        var cat = ModelCatalog.Load(Path.Combine(contentDir, "models.yaml"));
+        var store = new ModelStore(ModelStore.DefaultRoot);
+        Directory.CreateDirectory(store.Root);
+        SecureDirectory.Ensure(store.Root);
+        await LocalNarration.PullAsync(cat, store, cat.Get(ctx.ParseResult.GetValueForArgument(modelIdArg)),
+            new SyncProgress<string>(Console.WriteLine), ctx.GetCancellationToken());
+        ctx.ExitCode = ExitCodes.Healthy;
+    }
+    catch (Exception ex) when (ex is ArgumentException or InvalidDataException or HttpRequestException or IOException)
+    { Console.Error.WriteLine(ex.Message); ctx.ExitCode = ExitCodes.Error; }
+});
+var modelUse = new Command("use", "Select the model for explanations ('none' = templates only).") { modelIdArg };
+modelUse.SetHandler(ctx =>
+{
+    if (!RequireAdmin(ctx)) return;
+    var cat = ModelCatalog.Load(Path.Combine(contentDir, "models.yaml"));
+    var store = new ModelStore(ModelStore.DefaultRoot);
+    var id = ctx.ParseResult.GetValueForArgument(modelIdArg);
+    if (id.Equals("none", StringComparison.OrdinalIgnoreCase)) { store.Select(null); Console.WriteLine("Explanations will come from templates."); ctx.ExitCode = 0; return; }
+    try
+    {
+        var m = cat.Get(id);
+        if (!store.Installed(m)) { Console.Error.WriteLine($"{m.Id} is not installed. Run: tw model pull {m.Id}"); ctx.ExitCode = ExitCodes.Error; return; }
+        store.Select(m.Id);
+        Console.WriteLine($"Explanations will be written by {m.Title}.");
+        ctx.ExitCode = ExitCodes.Healthy;
+    }
+    catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); ctx.ExitCode = ExitCodes.Error; }
+});
+var modelCmd = new Command("model", "Optional local model that writes the plain-language explanation.") { modelList, modelPull, modelUse };
+
+var root = new RootCommand("Tracewright: symptom-to-root-cause troubleshooting for Windows.") { inventory, diagnose, analyze, aiCmd, playbooks, fixCmd, verify, modelCmd };
 try { return await root.InvokeAsync(args); }
 finally { if (ansi) Console.OutputEncoding = previousEncoding; }
 
