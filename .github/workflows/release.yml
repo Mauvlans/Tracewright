@@ -68,5 +68,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           pre=""; case "$GITHUB_REF_NAME" in *-*) pre="--prerelease";; esac
-          notes=$(awk -v v="## ${GITHUB_REF_NAME#v}" 'index($0,v)==1{f=1;next} /^## /{if(f)exit} f' CHANGELOG.md)
+          base="${GITHUB_REF_NAME#v}"; base="${base%%-*}"   # v0.9.0-preview → "## 0.9.0 (…)" in CHANGELOG.md
+          notes=$(awk -v v="## ${base}" 'index($0,v" ")==1||$0==v{f=1;next} /^## /{if(f)exit} f' CHANGELOG.md)
           gh release create "$GITHUB_REF_NAME" dist/* $pre --title "Tracewright ${GITHUB_REF_NAME#v}" --notes "${notes:-See CHANGELOG.md}"
