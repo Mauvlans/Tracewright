@@ -8,7 +8,7 @@
     <AssemblyName>Tracewright</AssemblyName>
     <RootNamespace>Tracewright.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.6.3</Version>
+    <Version>0.7.0</Version>
     <Product>Tracewright</Product>
     <Copyright>Copyright (c) 2026 Adam Nichols (Mauvtek). MIT License.</Copyright>
     <!-- WPF Fluent theme (ThemeMode) is flagged experimental; we accept it deliberately. -->

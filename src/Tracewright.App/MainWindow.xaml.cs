@@ -13,6 +13,7 @@ using Tracewright.Core;
 using Tracewright.Core.Ai;
 using Tracewright.Core.Collectors;
 using Tracewright.Core.Engine;
+using Tracewright.Core.Fixes;
 using Tracewright.Core.Model;
 using Tracewright.Core.Playbooks;
 using Tracewright.Core.Presentation;
@@ -33,6 +34,8 @@ public partial class MainWindow : Window
     private (ReportDocument Report, string RunDir)? shown;
     private ListCollectionView? inventoryView;
     private readonly DispatcherTimer progressTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly DispatcherTimer gateTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    private RunFixes? fixes;
     private (StepVm Step, DateTime Started, TimeSpan Duration)? timedStep;
 
     public MainWindow()
@@ -51,6 +54,7 @@ public partial class MainWindow : Window
         };
         InventoryLayer.ItemsSource = new[] { "All layers" }.Concat(InventoryRows.Layers).ToArray();
         InventoryLayer.SelectedIndex = 0;
+        gateTimer.Tick += (_, _) => RenderVerify();
         Loaded += (_, _) => Init();
     }
 
@@ -68,14 +72,17 @@ public partial class MainWindow : Window
         HandleArgs(Environment.GetCommandLineArgs().Skip(1).ToArray());
     }
 
-    /// <summary>Optional: <c>Tracewright.exe --page inventory|history</c> or <c>--start network-slow [quick|standard]</c>
+    /// <summary>Optional: <c>Tracewright.exe [--run r-id] --page inventory|history|findings|ai|fix</c> or <c>--start network-slow [quick|standard]</c>
     /// (desktop shortcuts, and scripted UI verification).</summary>
     private async void HandleArgs(string[] args)
     {
+        var r = Array.FindIndex(args, a => a.Equals("--run", StringComparison.OrdinalIgnoreCase));
+        if (r >= 0 && r + 1 < args.Length && RunHistory.Load(RunStore.DefaultRoot).FirstOrDefault(x => x.Report.RunId == args[r + 1]) is { } past)
+            ShowReport(past.Report, past.RunDir);
         var i = Array.FindIndex(args, a => a.Equals("--page", StringComparison.OrdinalIgnoreCase));
         if (i >= 0 && i + 1 < args.Length)
         {
-            var page = args[i + 1].ToLowerInvariant() switch { "inventory" => "Inventory", "history" => "History", "findings" => "Findings", "ai" => "Ai", _ => "Diagnose" };
+            var page = args[i + 1].ToLowerInvariant() switch { "inventory" => "Inventory", "history" => "History", "findings" => "Findings", "ai" => "Ai", "fix" => "Fix", _ => "Diagnose" };
             Navigate(page);
         }
         i = Array.FindIndex(args, a => a.Equals("--start", StringComparison.OrdinalIgnoreCase));
@@ -94,6 +101,8 @@ public partial class MainWindow : Window
         DiagnosePage.Visibility = page == "Diagnose" ? Visibility.Visible : Visibility.Collapsed;
         RunPage.Visibility = page == "Run" ? Visibility.Visible : Visibility.Collapsed;
         FindingsPage.Visibility = page == "Findings" ? Visibility.Visible : Visibility.Collapsed;
+        FixPage.Visibility = page == "Fix" ? Visibility.Visible : Visibility.Collapsed;
+        if (page == "Fix") { RenderFixes(); gateTimer.Start(); } else gateTimer.Stop();
         InventoryPage.Visibility = page == "Inventory" ? Visibility.Visible : Visibility.Collapsed;
         HistoryPage.Visibility = page == "History" ? Visibility.Visible : Visibility.Collapsed;
         AiPage.Visibility = page == "Ai" ? Visibility.Visible : Visibility.Collapsed;
@@ -150,9 +159,9 @@ public partial class MainWindow : Window
         await RunAsync(p, shown?.Report.Depth is { } depth && p.Durations.ContainsKey(depth) ? depth : p.Durations.Keys.First());
     }
 
-    private async Task RunAsync(Playbook p, string depth)
+    private async Task<DiagnoseResult?> RunAsync(Playbook p, string depth, bool showFindings = true)
     {
-        if (cts is not null) { Navigate("Run"); return; }
+        if (cts is not null) { Navigate("Run"); return null; }
         cts = new CancellationTokenSource();
         steps.Clear();
         live = null;
@@ -174,17 +183,23 @@ public partial class MainWindow : Window
             var token = cts.Token;
             await WindowsTraceCollector.CleanupOrphansAsync(token);
             var result = await Task.Run(() => orchestrator.RunAsync(new DiagnoseRequest(p.Id, depth), progress, token));
-            ShowReport(result.Report, result.RunDir);
-            Navigate("Findings");
+            if (showFindings)
+            {
+                ShowReport(result.Report, result.RunDir);
+                Navigate("Findings");
+            }
+            return result;
         }
         catch (OperationCanceledException)
         {
             RunSubtitle.Text = "Cancelled. Nothing was saved.";
+            return null;
         }
         catch (Exception ex)
         {
             ShowError(ex);
             Navigate("Findings");
+            return null;
         }
         finally
         {
@@ -288,6 +303,107 @@ public partial class MainWindow : Window
         else TraceCard.Visibility = Visibility.Collapsed;
         GapsCard.Visibility = r.Gaps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         OpenFolderButton.Visibility = CopyJsonButton.Visibility = Visibility.Visible;
+        LoadFixes(runDir);
+    }
+
+    // ---------- fix & verify ----------
+    private void LoadFixes(string? runDir)
+    {
+        try { fixes = runDir is null ? null : RunFixes.Load(runDir); }
+        catch { fixes = null; }
+        ReviewFixesButton.Visibility = fixes is { Proposals.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        RenderFixes();
+    }
+
+    private void ReviewFixes_Click(object sender, RoutedEventArgs e) => Navigate("Fix");
+
+    private void RenderFixes()
+    {
+        if (fixes is null)
+        {
+            FixMeta.Text = "Run a diagnosis first. Fixes for its findings appear here.";
+            FixRows.ItemsSource = null;
+            VerifyCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+        FixMeta.Text = fixes.Proposals.Count == 0
+            ? $"Run {fixes.RunId}: no findings to fix."
+            : $"Run {fixes.RunId}. Nothing changes until you click Apply. Every change is recorded with the original setting and can be undone here.";
+        FixRows.ItemsSource = fixes.Proposals.Select(p => new FixRowVm(p, fixes.Journal.LastOrDefault(j => j.FixId == p.FixId),
+            ToneBrush(Tone.Good), ToneBrush(Tone.Bad), (Brush)FindResource("AccentBrush"), (Brush)FindResource("SubtleBrush"))).ToArray();
+        RenderVerify();
+    }
+
+    private void RenderVerify()
+    {
+        if (fixes?.LastAppliedAt is not { } applied) { VerifyCard.Visibility = Visibility.Collapsed; return; }
+        VerifyCard.Visibility = Visibility.Visible;
+        double gate = 15;
+        try { gate = RuleThresholds.Load(Path.Combine(contentDir, "rules.yaml")).Gate.Minutes; } catch { }
+        var block = Verifier.GateBlock(new WindowsUptimeProvider().Uptime, applied, DateTimeOffset.Now, gate);
+        VerifyButton.IsEnabled = block is null && cts is null;
+        if (VerifyChanges.ItemsSource is not null) return; // a result from this session is on screen
+        var verifyFile = Path.Combine(fixes.RunDir, "verify.json");
+        if (block is null && File.Exists(verifyFile))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(verifyFile));
+                VerifyText.Text = "Last check: " + doc.RootElement.GetProperty("summary").GetString();
+                return;
+            }
+            catch { }
+        }
+        VerifyText.Text = block ?? "Ready. Tracewright re-runs the same check and compares before and after.";
+    }
+
+    private async void ApplyFix_Click(object sender, RoutedEventArgs e)
+    {
+        if (fixes is null || (sender as FrameworkElement)?.Tag is not string id) return;
+        var p = fixes.Find(id);
+        var msg = $"{p.Title}\n\n{p.Why}\n\n" + (p.ResetsNetwork ? "The network connection on this adapter drops for a few seconds.\n\n" : "") +
+                  "Tracewright records the current setting first, so you can undo this from this page at any time.";
+        if (MessageBox.Show(this, msg, "Apply fix?", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        var dir = fixes.RunDir;
+        try
+        {
+            var r = await Task.Run(() => new FixEngine(WindowsFixActions.All).ApplyAsync(dir, p, true, () => DateTimeOffset.Now, CancellationToken.None));
+            if (r.Status != FixStatus.Applied) MessageBox.Show(this, r.Error ?? "The fix did not apply.", "Not applied", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Not applied", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        VerifyChanges.ItemsSource = null;
+        LoadFixes(dir);
+    }
+
+    private async void RevertFix_Click(object sender, RoutedEventArgs e)
+    {
+        if (fixes is null || (sender as FrameworkElement)?.Tag is not string id) return;
+        var dir = fixes.RunDir;
+        try
+        {
+            var r = await Task.Run(() => new FixEngine(WindowsFixActions.All).RevertAsync(dir, id, () => DateTimeOffset.Now, CancellationToken.None));
+            if (r.Status != FixStatus.Reverted) MessageBox.Show(this, r.Error ?? "Undo failed.", "Undo failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Undo failed", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        LoadFixes(dir);
+    }
+
+    private async void Verify_Click(object sender, RoutedEventArgs e)
+    {
+        if (fixes is null) return;
+        var before = fixes;
+        var p = playbooks.FirstOrDefault(x => x.Id == before.Symptom);
+        if (p is null) return;
+        var after = await RunAsync(p, p.Durations.ContainsKey(before.Depth) ? before.Depth : p.Durations.Keys.First(), showFindings: false);
+        if (after is null) return;
+        var result = Verifier.Compare(before.Findings, after.Findings);
+        File.WriteAllText(Path.Combine(before.RunDir, "verify.json"), JsonSerializer.Serialize(
+            new { run = before.RunId, afterRun = after.RunId, verdict = result.Verdict.ToString(), result.Summary, result.Changes }, TracewrightJson.Options));
+        VerifyChanges.ItemsSource = result.Changes.Select(ch =>
+            $"{ch.RuleId}: {ch.Metric}: {ch.Before:0.##} → {(ch.After is { } a ? a.ToString("0.##") : "no longer flagged")}").ToArray();
+        VerifyText.Text = result.Summary + (result.Verdict == VerifyVerdict.Worse ? " Use Undo above." : "") + $" (re-run {after.RunId})";
+        LoadFixes(before.RunDir);
+        Navigate("Fix");
     }
 
     private void ShowError(Exception ex)

@@ -161,21 +161,18 @@ It ships as a GUI (WinUI 3) and a CLI (`tw`). Both run on the same engine.
 - Policy: `never | ask | auto`. Under SYSTEM or non-interactive runs, `ask` becomes `never`.
 
 ### 5.9 FixEngine
-- A fix is a manifest plus a script pair:
-  - **Manifest:** id, title, risk (low/med/high), needsReboot, reversible, preconditions, and the backup step.
-  - **Script pair:** `apply.ps1` and `revert.ps1` (signed, shipped with the product).
-- Flow: precondition check → backup → apply → **read back** (verify the setting actually changed) → record in the run journal → schedule verification.
-- Changes that reset the NIC run from a one-shot SYSTEM scheduled task, so the remote session survives.
-- v1 fix catalog:
-  - firewall block rule for a storm source
-  - NIC advanced property set/restore
-  - RSS enable
-  - power plan switch
-  - minifilter detach is **proposed only** (vendor action). `FilterDetach` is not a true revert: re-attach creates a new instance, drivers may refuse, and protection gaps can't be undone (builder check)
-  - service start type
-  
-  Vendor driver updates are **proposed only**, with a link.
-- Never applied without explicit confirmation (the GUI button or `tw fix apply --yes`).
+- A fix is a **proposal** tied to a run's own finding (`FixCatalog`). An applicable fix names a built-in action that can change a setting **and** restore it exactly; everything else is a recommendation with plain instructions.
+- *Changed in M4 (2026-12-22):* actions are compiled into the product (`WindowsFixActions`), and each one calls a fixed in-box cmdlet with an escaped argument validated against what Windows reports. There are no loose `apply.ps1`/`revert.ps1` files, so nothing on disk can be tampered with between "propose" and "apply", and there is no script signing to manage before M6.
+- Flow: read the current state → write it to the run journal (`fixes.json`) **before** changing anything → apply → **read back** (the tool saying OK is not enough) → on mismatch or error, restore and record the failure.
+- Revert restores the journal's "before" state and reads it back; a mismatch is recorded as `RevertFailed` and can be retried.
+- Never applied without explicit confirmation (GUI confirmation dialog, or `tw fix apply <id> --run <id> --yes`). Proposals from a different run are refused.
+- v1 fix catalog (M4):
+  - **RSS enable** (NET-004): `Enable-NetAdapterRss`; the network drops for a few seconds.
+  - **NDIS filter unbind** (NET-003): `Disable-NetAdapterBinding` for the filter on the affected physical adapter, the same as unticking it in adapter Properties. Medium risk: the owning product may lose its network feature until it is re-bound.
+  - **Recommendations only:** vendor update/removal (CPU-001, NET-002, NET-003), finding the device that floods the LAN (NET-001), and closing AI apps (AI-001).
+- *Dropped from v1:* the "firewall block rule for a storm source". The storm's cost is NDIS/WFP receiving and classifying the frames, and a block rule adds another WFP filter on that same path, so it cannot reduce the cost and may add to it. The fix is off-box (the device or the switch).
+- Deferred until a rule calls for them: NIC advanced property set/restore, power plan switch, service start type, minifilter detach (proposed only; not a true revert).
+- Changes that reset the NIC from a remote session should run from a one-shot SYSTEM scheduled task (not yet; M4 runs locally).
 
 ### 5.10 Verifier
 - Waits for the gate: ≥ 15 minutes of uptime **and** ≥ 15 minutes since the fix.
@@ -315,7 +312,7 @@ docs/                          this spec, design record, ADRs
 | M2 | WPR capture + Digest (TraceEvent) + full rule set + `tw analyze` | Golden cases pass; storm source IP and top DPC driver named from a trace on the lab VM |
 | M2.5 | **AI workloads** (Adam, 2026-12-14; done before M2): count AI apps/agents/model servers by evidence (catalog name, loaded AI runtime, model-server port, cloud AI connection by domain name only), per-app CPU/RAM/GPU/NPU/VRAM, rule AI-001, GUI page, `tw ai` | Synthetic workloads on the lab VM detected with correct evidence; AI-001 fires live |
 | M3 | **GUI (WPF, Fluent theme), P0**: Diagnose, Investigation, Findings, Drivers & filters, Settings wired to the live engine; light/dark | End user can run a diagnosis without the CLI on a clean Win11 VM |
-| M4 | FixEngine + Verifier + gate (+ Fix & verify screen) | Fix tests pass on VM; before/after report |
+| M4 | FixEngine + Verifier + gate (+ Fix & verify screen) | Fix tests pass on VM; before/after report. **In progress 2026-12-22:** engine, catalog (RSS enable, NDIS filter unbind, recommendations), `tw fix list/apply/revert`, `tw verify`, and the GUI Fix & verify page. Verified on the VM (`docs/verification/M4.md`) |
 | M5 | Reasoner (local LLM) + model eval | Default model chosen by eval; guardrail rejects unsupported claims |
 | M6 | Open-source release: public repo, MIT license, signed release builds, installer (MSIX/winget), CONTRIBUTING, tester program | First external testers running it |
 
