@@ -34,6 +34,31 @@ public class OrchestratorTests : IDisposable
     }
 
     private sealed class FakeUptime(TimeSpan t) : IUptimeProvider { public TimeSpan Uptime => t; }
+    private sealed class FakeProcesses(int? active) : IProcessCpuCollector
+    {
+        public Task<ProcessCpuSnapshot> CollectAsync(TimeSpan window, CancellationToken ct) =>
+            Task.FromResult(new ProcessCpuSnapshot(120, 16, 8.3, 0.1, [new ProcessCpu("app.exe", 10, 1.2, 0.19, [])], active));
+    }
+
+    [Theory] // maintainer's desktop: 45 of 120 s with keyboard/mouse; a quiet result then can't be called healthy
+    [InlineData(45, 20)]
+    [InlineData(3, 0)]
+    [InlineData(null, 0)]
+    public async Task CpuIdle_PcInUse_QuietResultIsInconclusive(int? active, int exit)
+    {
+        var e = Fixture("nov-storm");
+        var counters = new[]
+        {
+            new CounterSeries(CounterNames.CpuTotal, "", 8, 9, 12, 120),
+            new CounterSeries(CounterNames.Dpc, "0,0", 0.5, 0.6, 1, 120),
+            new CounterSeries(CounterNames.Isr, "0,0", 0.1, 0.1, 0.2, 120),
+        };
+        var o = new DiagnoseOrchestrator(new FakeInventory(e.Inventory), new FakeSampler(counters), new FakeUptime(TimeSpan.FromHours(9)),
+            RuleCatalog.CreateEngine(), new RunStore(root), Path.Combine(AppContext.BaseDirectory, "content"), processes: new FakeProcesses(active));
+        var r = await o.RunAsync(new DiagnoseRequest("cpu-idle", "quick"), NoProgress, default);
+        Assert.Equal(exit, r.ExitCode);
+        Assert.Equal(exit == 20, r.Report.Gaps.Any(g => g.Contains("in use for 45 of 120 seconds")));
+    }
 
     private (DiagnoseOrchestrator o, FakeSampler s) Make(string fixture, bool cancel = false)
     {

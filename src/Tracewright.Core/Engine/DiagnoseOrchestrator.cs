@@ -105,6 +105,11 @@ public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSample
             var gaps = EvidenceGaps.Find(playbook, counters, inventory).ToList();
             if (playbook.Rules.Contains("IDLE-001") && procSnap is not { Unavailable: null })
                 gaps.Add("per-process CPU not measured" + (procSnap?.Unavailable is { } pw ? $": {pw}" : ""));
+            // An idle check on a PC that was in use can't say "healthy" (maintainer's desktop: 45 of 120 s with input, so
+            // 8% CPU was partly his own work). The gap makes a quiet result inconclusive; findings are already contributing.
+            if (playbook.Rules.Contains("IDLE-001") && procSnap is { UserActiveSeconds: { } act } &&
+                act > thresholds.Idle001.UserActivePercent / 100 * procSnap.WindowSeconds)
+                gaps.Add($"the PC was in use for {act} of {procSnap.WindowSeconds:0} seconds (keyboard/mouse); run the check again and leave the PC alone until it finishes");
             var evidence = new Evidence(traceDigest is null ? "1" : "2", DateTimeOffset.Now, up, preGate, counters, inventory, gaps, aiSnap, traceDigest, procSnap);
             var findings = rules.Run(evidence, playbook, thresholds);
             progress.Report(new RunEvent(RunEventKind.StepEnd, $"Rules: {playbook.Rules.Count} evaluated · {findings.Count} fired",
