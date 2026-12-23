@@ -135,4 +135,41 @@ public class RemoteDisplayTests
         Assert.Empty(NarrationGuard.Check("The connection can't keep up: picture quality fell to 60% and only 1.5 of 33 frames per second got through, with a 150 ms round trip over TCP.", ids, facts));
         Assert.Contains(NarrationGuard.Check("RDP-001 fired because the network is slow and the picture quality is 60%.", ids, facts), p => p.Contains("RDP-001"));
     }
+
+    [Theory] // first Windows 365 field run: instance "rdp-sxs260828700 0"
+    [InlineData("RDP-Tcp#0", "rdp-tcp 0")]
+    [InlineData("RDP-SxS260828700#0", "rdp-sxs260828700 0")]
+    [InlineData("RDP-Tcp#12", "rdp-tcp 12")]
+    [InlineData("Console", null)]
+    [InlineData("Services", null)]
+    [InlineData("RDP-Tcp", null)]
+    [InlineData("", null)]
+    public void WinStationMapsToRemoteFxInstance(string station, string? instance) =>
+        Assert.Equal(instance, RemoteDisplayMath.InstanceForWinStation(station));
+
+    [Fact] // first Windows 365 field run: the model said "found no problem" on an inconclusive (idle screen) run
+    public void InconclusiveNarration_MustNotSayAllClear_TemplateGivesTheReason()
+    {
+        var idle = Stats(Repeat(Idle, 60)) with { Udp = true, RttMs = 10 };
+        var ev = Ev(idle) with { Gaps = ["the remote screen changed in only 0 of 60 seconds; keep using the session (scroll, switch windows) while the check runs"] };
+        var rep = Report.ReportDocument.Create("r-1", new Engine.DiagnoseRequest("screen-slow", "quick"), P, ev, [], 20, 15);
+        var facts = NarrationFacts.From(rep);
+        Assert.Equal("Inconclusive", facts.Verdict);
+        Assert.Contains(NarrationGuard.Check("The check found no problem for this symptom. No specific cause was identified because some signals were off or evidence couldn't be collected.", [], facts),
+            p => p.Contains("inconclusive"));
+        Assert.Contains(NarrationGuard.Check("The check found no problem for the screen-slow symptom. All checked factors, including process usage and network performance, are normal.", [], facts),
+            p => p.Contains("inconclusive"));
+        Assert.Empty(NarrationGuard.Check("The check could not reach a verdict: the remote screen changed in only 0 of 60 seconds. Keep using the session, for example scroll or switch windows, while the check runs.", [], facts));
+        var template = Narrator.Template(facts);
+        Assert.Contains("changed in only 0 of 60 seconds", template);
+        Assert.Empty(NarrationGuard.Check(template, [], facts));
+    }
+
+    [Fact]
+    public void HealthyNarration_AllClearStillAllowed()
+    {
+        var ev = Ev(Stats(Repeat(Clean, 60)));
+        var facts = NarrationFacts.From(Report.ReportDocument.Create("r-1", new Engine.DiagnoseRequest("screen-slow", "quick"), P, ev, [], 0, 15));
+        Assert.Empty(NarrationGuard.Check("The check found no problem for this symptom. The remote session looked normal.", [], facts));
+    }
 }

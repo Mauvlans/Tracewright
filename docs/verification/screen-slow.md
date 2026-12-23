@@ -51,8 +51,27 @@ What the lab changed in the design:
 - Under load, CPU-001 fired for CPU 0 at 10.8% DPC+ISR (the session's own traffic). Without a named driver, it is now
   contributing when an RDP rule is the cause.
 
+## Field check: Windows 365 Cloud PC (maintainer, 0.11.0, 23 Dec 2026)
+Two runs inside a Windows 365 Cloud PC (12 vCPU), connected with the Windows App.
+
+| Run | Screen changes | Quality | Frames drawn / sent | Skipped (net/server/client) | Encode avg / p95 | Transport | Result |
+|---|---|---|---|---|---|---|---|
+| `102018`, left alone | 0 of 60 s | n/a | 0 / 0 | 0 | n/a | **UDP**, 10 ms, ~94 Mbit/s | Inconclusive: "changed in only 0 of 60 seconds" ✔ |
+| `102638`, in use | 34 of 60 s | 100% | 19.6 / 19.5 | 0 / 0.03 / 0 | 15 / 25 ms | **UDP**, 10 ms, ~94 Mbit/s | Healthy ✔ |
+
+- **Proven:** the counters work on a real Cloud PC. UDP (RDP Shortpath) is detected, and the activity gate behaves as designed on both an idle and a busy session.
+- **Bug 1:** the Windows 365 RDP stack names its sessions `RDP-SxS260828700#0`, and its RemoteFX instance `rdp-sxs260828700 0`.
+  0.11.0 only mapped `RDP-Tcp#N`, so the user's own session wasn't recognised and **input delay was not read** (null).
+  Fixed in 0.11.1: any `RDP-*#N` WinStation now maps to its instance (unit-tested with the real name).
+- **Bug 2:** on the inconclusive run the local model wrote "The check found no problem for this symptom", because the prompt
+  told it to say that whenever there were no findings. Fixed in 0.11.1 with prompt v5 (inconclusive means: say why, using the
+  gaps). The guard now rejects all-clear wording on an inconclusive run, and the template quotes the gap. Unit tests use the
+  exact sentences from both field runs.
+- **Seen, not judged:** `svchost.exe` hosting **Appinfo** (Application Information, which handles elevation prompts) used about **1 core**
+  in both runs, 6 minutes apart (~8% of the Cloud PC). It may be connected to Tracewright's own elevated start; not proven.
+
 ## Not verified
-- **Real Windows 365 / AVD session with the Windows App** (UDP / RDP Shortpath, real multi-monitor clients): Adam's field run.
+- **Input delay** on a real session: waits for the 0.11.1 mapping fix.
 - **RDP-004** (client skips) and **input delay**: FreeRDP produced neither. Clicks sent by xdotool during scenario C recorded 0
   ms input delay.
 - **Explanation by the local model** for screen-slow: lab runs used the template.
