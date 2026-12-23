@@ -28,6 +28,11 @@ public static partial class NarrationGuard
     [GeneratedRegex(@"(?<!\bno )(?<!\bany )\bproblem (?:was |is )?(?:found|detected)\b|\bslow because\b|\bmain cause\b", RegexOptions.IgnoreCase)]
     private static partial Regex ProblemClaimRx();
 
+    // First Windows 365 field run: the model wrote "The check found no problem" on an inconclusive run (the screen never
+    // changed), because the prompt said so for runs without findings.
+    [GeneratedRegex(@"\b(?:found no (?:problem|issue)s?|no (?:problem|issue)s? (?:was |were )?(?:found|detected)|did(?: not|n't) find (?:a |any )?(?:problem|issue)|nothing (?:is |was )?wrong|(?:is|are|was|were|looks?|seems?) (?:normal|healthy|fine)|all (?:checked )?(?:factors|checks|signals) (?:are |were )?(?:normal|fine|ok))\b", RegexOptions.IgnoreCase)]
+    private static partial Regex AllClearRx();
+
     public static IEnumerable<string> NamesIn(string text) => NameRx().Matches(text).Select(m => m.Value.TrimEnd('.'));
 
     public static IEnumerable<double> NumbersIn(string text) =>
@@ -46,6 +51,8 @@ public static partial class NarrationGuard
             problems.Add(f.Kind == "Cause" ? $"leaves out the cause {f.Id}" : $"leaves out the contributing finding {f.Id}");
         if (facts.Findings.Count == 0 && BlameRx().IsMatch(narrative)) problems.Add("blames a cause although the rules found none");
         if (facts.Findings.Count == 0 && ProblemClaimRx().IsMatch(narrative)) problems.Add("claims a problem although the rules found none");
+        if (facts.Verdict == "Inconclusive" && AllClearRx().IsMatch(narrative))
+            problems.Add("says nothing was wrong, but the check was inconclusive");
         if (!facts.PreGate && TooSoonRx().IsMatch(narrative))
             problems.Add($"says the PC had not been up long enough, but it had been up {facts.UptimeMinutes:0} minutes");
         if (!facts.PreGate && RestartRx().IsMatch(narrative)) problems.Add("tells the user to restart, which no finding calls for");

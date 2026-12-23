@@ -73,6 +73,9 @@ public sealed class Narrator(INarrationModel? model, string systemPrompt)
     {
         var parts = new List<string> { f.Verdict.TrimEnd('.') + "." };
         if (f.Findings.Count == 0) parts.Add(f.VerdictDetail);
+        // Inconclusive: say why, in the gap's own words (W365 field run: "found no problem" on an idle session).
+        if (f.Verdict == "Inconclusive" && f.Gaps is { Count: > 0 } g)
+            parts.Add("What was missing: " + string.Join("; ", g.Select(x => x.TrimEnd('.'))) + ".");
         foreach (var x in f.Findings.OrderBy(x => x.Kind == "Cause" ? 0 : 1))
             parts.Add((x.Kind == "Cause" ? "Main cause: " : "Also contributing: ") + x.Plain.TrimEnd('.') + ".");
         if (f.PreGate) parts.Add($"The PC had only been up {f.UptimeMinutes:0} minutes, so run again after {f.GateMinutes:0} minutes to confirm.");

@@ -17,7 +17,7 @@ public record FactRemote(double PictureQualityPercent, double FramesDrawnPerSeco
 public record NarrationFacts(string Symptom, string Verdict, string VerdictDetail, double UptimeMinutes, double GateMinutes,
     bool PreGate, IReadOnlyList<FactFinding> Findings, IReadOnlyList<FactDriver> TopInterruptDrivers,
     IReadOnlyList<FactSender> BroadcastSenders, int AiWorkloads, IReadOnlyList<FactProcess>? BusiestProcesses = null,
-    FactRemote? RemoteSession = null)
+    FactRemote? RemoteSession = null, IReadOnlyList<string>? Gaps = null)
 {
     public static NarrationFacts From(ReportDocument r)
     {
@@ -33,7 +33,8 @@ public record NarrationFacts(string Symptom, string Verdict, string VerdictDetai
             r.Processes?.Top.Where(p => p.Cores >= 0.05).Take(3).Select(p => new FactProcess(Cap(p.Name, 60), p.KnownAs is { } k ? Cap(k, 90) : null,
                 Math.Round(p.Cores, 2), Math.Round(p.CpuPercent, 1))).ToArray(),
             r.Remote?.Primary is { } rs ? new FactRemote(Math.Round(rs.FrameQuality, 0), Math.Round(rs.InputFps, 1), Math.Round(rs.OutputFps, 1),
-                Math.Round(rs.RttMs, 0), rs.Udp, rs.ActiveSeconds) : null);
+                Math.Round(rs.RttMs, 0), rs.Udp, rs.ActiveSeconds) : null,
+            r.Gaps.Take(3).Select(g => Cap(g, 240)).ToArray());
     }
 
     /// <summary>Every number the narrative may cite.</summary>
@@ -45,7 +46,7 @@ public record NarrationFacts(string Symptom, string Verdict, string VerdictDetai
         foreach (var s in BroadcastSenders) { n.Add(s.PacketsPerSecond); n.Add(s.SharePercent); }
         foreach (var p in BusiestProcesses ?? []) { n.Add(p.Cores); n.Add(p.PercentOfPc); }
         if (RemoteSession is { } rs) n.AddRange([rs.PictureQualityPercent, rs.FramesDrawnPerSecond, rs.FramesSentPerSecond, rs.RoundTripMs, rs.SecondsWithScreenChanges]);
-        foreach (var text in Findings.SelectMany(f => new[] { f.Title, f.Plain }.Concat(f.Evidence.Select(e => e.Metric))).Append(VerdictDetail))
+        foreach (var text in Findings.SelectMany(f => new[] { f.Title, f.Plain }.Concat(f.Evidence.Select(e => e.Metric))).Append(VerdictDetail).Concat(Gaps ?? []))
             n.AddRange(NarrationGuard.NumbersIn(text));
         return n;
     }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.11.1
+- screen-slow: recognises Windows 365 / Azure Virtual Desktop sessions (`RDP-SxS…#N`), not only `RDP-Tcp#N`, so click/typing delay and "your own session" are read there. Found in the first Windows 365 field run.
+- Explanations: on an inconclusive result the explanation now says why (for example "the screen changed in only 0 of 60 seconds") instead of "found no problem". Prompt narrate-v5; the guard rejects all-clear wording on inconclusive runs.
+
 ## 0.11.0
 - New symptom **Screen is blurry or slow** (`screen-slow`) for Windows 365, Azure Virtual Desktop and Remote Desktop. Run it inside the remote session while using it. It reads Windows' remote-display counters (picture quality, frames dropped by cause, encoding time, round trip, TCP vs UDP, input delay) and the busiest processes.
 - Rules RDP-001 (the connection can't keep up), RDP-002 (TCP only, no UDP), RDP-003 (the remote PC is too busy; names the process), RDP-004 (the connecting device can't keep up), RDP-005 (long round trip).

@@ -7,7 +7,8 @@ namespace Tracewright.Windows;
 
 /// <summary>RemoteFX Graphics / RemoteFX Network / User Input Delay per Session, sampled every second through the same
 /// English-path PDH sampler as the baseline. Instances: graphics "RDP-Tcp 0", network "RDP-tcp 0" (case differs), input
-/// delay by session id. WinStation "RDP-Tcp#0" ↔ instance "RDP-Tcp 0".</summary>
+/// delay by session id. WinStation "RDP-Tcp#0" ↔ instance "RDP-Tcp 0"; Windows 365 / AVD: "RDP-SxS260828700#0" ↔
+/// "rdp-sxs260828700 0" (first W365 field run: only RDP-Tcp was mapped, so input delay and the own session were lost).</summary>
 public sealed class WindowsRemoteDisplayCollector : IRemoteDisplayCollector
 {
     private const string G = @"\RemoteFX Graphics(*)\", N = @"\RemoteFX Network(*)\";
@@ -28,9 +29,8 @@ public sealed class WindowsRemoteDisplayCollector : IRemoteDisplayCollector
         try
         {
             foreach (var (id, station) in Sessions())
-                if (station.StartsWith("RDP-Tcp#", StringComparison.OrdinalIgnoreCase))
+                if (RemoteDisplayMath.InstanceForWinStation(station) is { } inst)
                 {
-                    var inst = "rdp-tcp " + station[8..];
                     sessionIdByInstance[inst] = id.ToString();
                     if (id == System.Diagnostics.Process.GetCurrentProcess().SessionId) own = inst;
                 }
@@ -72,7 +72,8 @@ public sealed class WindowsRemoteDisplayCollector : IRemoteDisplayCollector
         return new RemoteDisplaySnapshot(remote, own is null ? null : DisplayName(own), window.TotalSeconds, sessions);
     }
 
-    private static string DisplayName(string lower) => lower.StartsWith("rdp-tcp ", StringComparison.Ordinal) ? "RDP-Tcp " + lower[8..] : lower;
+    private static string DisplayName(string lower) => lower.StartsWith("rdp-tcp ", StringComparison.Ordinal) ? "RDP-Tcp " + lower[8..]
+        : lower.StartsWith("rdp-sxs", StringComparison.Ordinal) ? "RDP-SxS" + lower[7..] : lower;
 
     private sealed class SyncProgress(Action<SampleTick> a) : IProgress<SampleTick> { public void Report(SampleTick v) => a(v); }
 

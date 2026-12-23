@@ -54,6 +54,15 @@ public static class RemoteDisplayMath
             delays.Length == 0 ? null : Percentile(delays, 95));
     }
 
+    /// <summary>WinStation name of an RDP session → lower-case RemoteFX instance name ("RDP-SxS260828700#0" →
+    /// "rdp-sxs260828700 0"). Null for the console and services sessions.</summary>
+    public static string? InstanceForWinStation(string station)
+    {
+        var hash = station.LastIndexOf('#');
+        if (!station.StartsWith("RDP-", StringComparison.OrdinalIgnoreCase) || hash <= 4 || hash == station.Length - 1) return null;
+        return (station[..hash] + " " + station[(hash + 1)..]).ToLowerInvariant();
+    }
+
     private static double Median(IEnumerable<double> v) => Percentile(v, 50);
 
     private static double Percentile(IEnumerable<double> values, double p)
