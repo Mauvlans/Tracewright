@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.11.0
+- New symptom **Screen is blurry or slow** (`screen-slow`) for Windows 365, Azure Virtual Desktop and Remote Desktop. Run it inside the remote session while using it. It reads Windows' remote-display counters (picture quality, frames dropped by cause, encoding time, round trip, TCP vs UDP, input delay) and the busiest processes.
+- Rules RDP-001 (the connection can't keep up), RDP-002 (TCP only, no UDP), RDP-003 (the remote PC is too busy; names the process), RDP-004 (the connecting device can't keep up), RDP-005 (long round trip).
+- Findings page: a "Remote session during this run" card, shown even on a healthy result.
+- Inconclusive when there is no remote session on the PC or the screen hardly changed during the check. Checks for a physical PC's own screen come later.
+
 ## 0.10.1
 - cpu-idle: if the keyboard or mouse was used for more than 20% of the check, a quiet result is reported as inconclusive (exit 20) with "the PC was in use for N of M seconds", instead of healthy. Found on the maintainer's desktop: 45 of 120 seconds in use.
 

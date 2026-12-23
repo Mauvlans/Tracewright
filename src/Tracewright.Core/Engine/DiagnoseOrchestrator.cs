@@ -15,7 +15,7 @@ public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSample
     RuleEngine rules, RunStore store, string contentDir, Tracewright.Core.Ai.IAiCollector? ai = null,
     Tracewright.Core.Trace.ITraceCollector? trace = null,
     Func<ReportDocument, CancellationToken, Task<Tracewright.Core.Reasoning.NarrationResult>>? narrate = null,
-    IProcessCpuCollector? processes = null)
+    IProcessCpuCollector? processes = null, Tracewright.Core.Remote.IRemoteDisplayCollector? remote = null)
 {
     public static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(1);
 
@@ -49,6 +49,8 @@ public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSample
             var aiTask = ai?.CollectAsync(duration, ct);
             // Per-process CPU time over the same window (who is busy, and whether someone used the keyboard/mouse).
             var procTask = processes?.CollectAsync(duration, ct);
+            // Remote-session counters only for playbooks that judge them (screen-slow).
+            var remoteTask = playbook.Rules.Any(x => x.StartsWith("RDP-", StringComparison.Ordinal)) ? remote?.CollectAsync(duration, ct) : null;
             // Standard/deep add a kernel + packet trace over the same window (quick stays counters-only).
             var traceTask = trace is not null && !r.Depth.Equals("quick", StringComparison.OrdinalIgnoreCase)
                 ? trace.CaptureAsync(duration, r.KeepTrace ? runDir : null, ct, playbook.Packets) : null;
@@ -76,6 +78,19 @@ public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSample
                       (busiest is null ? "" : $" · busiest {busiest.Name} {busiest.Cores:0.##} cores") +
                       (procSnap.UserActiveSeconds is > 0 and var u ? $" · PC in use {u} s" : ""),
                     procSnap, TimeSpan.Zero, procSnap.Unavailable is not null));
+            }
+
+            Tracewright.Core.Remote.RemoteDisplaySnapshot? remoteSnap = null;
+            if (remoteTask is not null)
+            {
+                remoteSnap = await remoteTask;
+                var s0 = remoteSnap.Primary;
+                progress.Report(new RunEvent(RunEventKind.StepEnd, remoteSnap.Unavailable is { } why
+                    ? $"Remote session: not measured ({why})"
+                    : s0 is null ? "Remote session: none on this PC" + (remoteSnap.InRemoteSession ? " (Tracewright is in one, but Windows reported no counters for it)" : "")
+                    : $"Remote session {s0.Instance}: picture quality {s0.FrameQuality:0}% · {s0.OutputFps:0.#}/{s0.InputFps:0.#} frames/s sent · " +
+                      $"{(s0.Udp ? "UDP" : "TCP only")}, {s0.RttMs:0} ms · {s0.ActiveSeconds} s with screen changes",
+                    remoteSnap, TimeSpan.Zero, remoteSnap.Unavailable is not null));
             }
 
             Tracewright.Core.Trace.TraceDigest? traceDigest = null;
@@ -110,7 +125,18 @@ public sealed class DiagnoseOrchestrator(IInventoryCollector inv, ICounterSample
             if (playbook.Rules.Contains("IDLE-001") && procSnap is { UserActiveSeconds: { } act } &&
                 act > thresholds.Idle001.UserActivePercent / 100 * procSnap.WindowSeconds)
                 gaps.Add($"the PC was in use for {act} of {procSnap.WindowSeconds:0} seconds (keyboard/mouse); run the check again and leave the PC alone until it finishes");
-            var evidence = new Evidence(traceDigest is null ? "1" : "2", DateTimeOffset.Now, up, preGate, counters, inventory, gaps, aiSnap, traceDigest, procSnap);
+            // screen-slow judges the remote session from seconds when its screen changed. No session, or a session that
+            // barely drew anything, can't be called healthy (the local-screen checks come later).
+            if (playbook.Rules.Any(x => x.StartsWith("RDP-", StringComparison.Ordinal)))
+            {
+                if (remoteSnap is null || remoteSnap.Unavailable is not null)
+                    gaps.Add("remote session counters not measured" + (remoteSnap?.Unavailable is { } rw ? $": {rw}" : ""));
+                else if (remoteSnap.Primary is not { } rs)
+                    gaps.Add("no remote session (Windows 365, Azure Virtual Desktop or Remote Desktop) was found on this PC; run Tracewright inside the remote session. Checks for this PC's own screen are not built yet");
+                else if (rs.ActiveSeconds < thresholds.Rdp.MinActiveSeconds)
+                    gaps.Add($"the remote screen changed in only {rs.ActiveSeconds} of {remoteSnap.WindowSeconds:0} seconds; keep using the session (scroll, switch windows) while the check runs");
+            }
+            var evidence = new Evidence(traceDigest is null ? "1" : "2", DateTimeOffset.Now, up, preGate, counters, inventory, gaps, aiSnap, traceDigest, procSnap, remoteSnap);
             var findings = rules.Run(evidence, playbook, thresholds);
             progress.Report(new RunEvent(RunEventKind.StepEnd, $"Rules: {playbook.Rules.Count} evaluated · {findings.Count} fired",
                 null, TimeSpan.Zero, findings.Count > 0));

@@ -28,3 +28,11 @@ idle001:
 idle002:
   systemCores: 0.25        # Windows kernel worker threads (System process), cores
   driverSharePercent: 30   # name a driver when it is on this % of System-thread CPU samples
+rdp:                       # remote sessions (Windows 365, Azure Virtual Desktop, Remote Desktop): screen-slow playbook
+  minActiveSeconds: 10     # seconds with screen changes needed to judge quality and skipped frames
+  skippedFramesPerSec: 2   # frames dropped per second for one reason (network / remote PC / connecting device)
+  frameQualityPercent: 70  # average picture quality while the screen changes (100 = as sharp as the source)
+  rttMs: 150               # round trip to the remote PC
+  encodeMs: 33             # Microsoft: average frame encoding time should stay under 33 ms
+  inputDelayMs: 200        # 95th percentile User Input Delay per Session
+  hostCpuPercent: 90       # whole remote PC CPU busy while the session is in use

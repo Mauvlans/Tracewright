@@ -60,6 +60,38 @@ public class OrchestratorTests : IDisposable
         Assert.Equal(exit == 20, r.Report.Gaps.Any(g => g.Contains("in use for 45 of 120 seconds")));
     }
 
+    private sealed class FakeRemote(Tracewright.Core.Remote.RemoteDisplaySnapshot s) : Tracewright.Core.Remote.IRemoteDisplayCollector
+    {
+        public Task<Tracewright.Core.Remote.RemoteDisplaySnapshot> CollectAsync(TimeSpan window, CancellationToken ct) => Task.FromResult(s);
+    }
+
+    [Theory]
+    [InlineData(-1, 20, "no remote session")]          // run on a PC with no session
+    [InlineData(4, 20, "changed in only 4 of 60")]     // session, but the screen barely changed
+    [InlineData(60, 0, null)]                          // healthy session in use
+    [InlineData(-2, 10, null)]                         // throttled session: finding, no gap
+    public async Task ScreenSlow_GapsWhenThereIsNothingToJudge(int active, int exit, string? gap)
+    {
+        var clean = new Tracewright.Core.Remote.RemoteSample(80, 31, 31, 0, 0, 0, 25, 12, 0, 130_000, 0, 0);
+        var idle = clean with { InputFps = 0, OutputFps = 0, FrameQuality = 100 };
+        var bad = clean with { FrameQuality = 60, OutputFps = 1.5, SkippedNetwork = 32, TcpRttMs = 150 };
+        var samples = active switch
+        {
+            -2 => Enumerable.Repeat(bad, 60).ToArray(),
+            >= 0 => [.. Enumerable.Repeat(clean, active), .. Enumerable.Repeat(idle, 60 - active)],
+            _ => [],
+        };
+        var snap = new Tracewright.Core.Remote.RemoteDisplaySnapshot(false, null, 60,
+            samples.Length == 0 ? [] : [Tracewright.Core.Remote.RemoteDisplayMath.Aggregate("RDP-Tcp 0", samples)]);
+        var counters = new[] { new CounterSeries(CounterNames.CpuTotal, "", 8, 9, 12, 60), new CounterSeries(CounterNames.Dpc, "0,0", 0.5, 0.6, 1, 60),
+            new CounterSeries(CounterNames.Isr, "0,0", 0.1, 0.1, 0.2, 60) };
+        var o = new DiagnoseOrchestrator(new FakeInventory(Fixture("nov-storm").Inventory), new FakeSampler(counters), new FakeUptime(TimeSpan.FromHours(9)),
+            RuleCatalog.CreateEngine(), new RunStore(root), Path.Combine(AppContext.BaseDirectory, "content"), processes: new FakeProcesses(0), remote: new FakeRemote(snap));
+        var r = await o.RunAsync(new DiagnoseRequest("screen-slow", "quick"), NoProgress, default);
+        Assert.Equal(exit, r.ExitCode);
+        if (gap is null) Assert.Empty(r.Report.Gaps); else Assert.Contains(r.Report.Gaps, g => g.Contains(gap));
+    }
+
     private (DiagnoseOrchestrator o, FakeSampler s) Make(string fixture, bool cancel = false)
     {
         var e = Fixture(fixture);

@@ -15,6 +15,7 @@ public sealed record RuleThresholds
     public Net004Thresholds Net004 { get; init; } = new();
     public Idle001Thresholds Idle001 { get; init; } = new();
     public Idle002Thresholds Idle002 { get; init; } = new();
+    public RdpThresholds Rdp { get; init; } = new();
 
     public static RuleThresholds Load(string yamlPath)
     {
@@ -35,7 +36,10 @@ public sealed record RuleThresholds
             thresholds.Net004 is null || !Positive(thresholds.Net004.DpcPercent) || thresholds.Net004.MinCpus < 2 ||
             thresholds.Idle001 is null || !Positive(thresholds.Idle001.ProcessCores) || !Positive(thresholds.Idle001.ProcessPercent) ||
             !Positive(thresholds.Idle001.TotalCpuPercent) || !Positive(thresholds.Idle001.UserActivePercent) ||
-            thresholds.Idle002 is null || !Positive(thresholds.Idle002.SystemCores) || !Positive(thresholds.Idle002.DriverSharePercent))
+            thresholds.Idle002 is null || !Positive(thresholds.Idle002.SystemCores) || !Positive(thresholds.Idle002.DriverSharePercent) ||
+            thresholds.Rdp is null || thresholds.Rdp.MinActiveSeconds < 1 || !Positive(thresholds.Rdp.SkippedFramesPerSec) ||
+            !Positive(thresholds.Rdp.FrameQualityPercent) || !Positive(thresholds.Rdp.RttMs) || !Positive(thresholds.Rdp.EncodeMs) ||
+            !Positive(thresholds.Rdp.InputDelayMs) || !Positive(thresholds.Rdp.HostCpuPercent))
             throw new InvalidDataException("Rule thresholds must be finite positive values; sections cannot be null.");
         return thresholds;
     }
@@ -99,6 +103,21 @@ public sealed record Idle002Thresholds
     public double SystemCores { get; init; } = 0.25;
     /// <summary>A driver is named when it is on at least this % of the System-thread CPU samples.</summary>
     public double DriverSharePercent { get; init; } = 30;
+}
+
+public sealed record RdpThresholds
+{
+    /// <summary>Seconds with screen changes needed before quality/skip numbers mean anything.</summary>
+    public int MinActiveSeconds { get; init; } = 10;
+    public double SkippedFramesPerSec { get; init; } = 2;
+    /// <summary>Average picture quality while the screen changes, % of the source.</summary>
+    public double FrameQualityPercent { get; init; } = 70;
+    public double RttMs { get; init; } = 150;
+    /// <summary>Microsoft: average encoding time should stay under 33 ms.</summary>
+    public double EncodeMs { get; init; } = 33;
+    public double InputDelayMs { get; init; } = 200;
+    /// <summary>Whole remote PC CPU busy while the session is in use.</summary>
+    public double HostCpuPercent { get; init; } = 90;
 }
 
 public sealed record GateThresholds
