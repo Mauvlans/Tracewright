@@ -328,6 +328,7 @@ docs/                          this spec, design record, ADRs
 
 ### 13a. After M6: more symptoms (Adam, 2026-12-22)
 - **`cpu-idle` (built first):** per-process CPU, svchost split by service, an idle catalog, and the kernel-thread driver from the trace. Rules IDLE-001/IDLE-002 plus CPU-001/AI-001. Fixes are recommendations only. Verified in `docs/verification/cpu-idle.md`.
+- **`screen-slow` (remote sessions first):** RemoteFX Graphics/Network and User Input Delay counters judged only from seconds when the screen changed; rules RDP-001..005. Runs inside the remote session. The physical PC's own screen (GPU, video memory, throttling) is next. Verified in `docs/verification/screen-slow.md`.
 - **Graphics (next):** Adam's symptom is "poor or pixelated screen, which bleeds into slow clicks or slow screen loading". Pixelation is usually a remote-display symptom (RDP / Windows 365 / AVD codec quality dropping for bandwidth, latency or encoder load), not a local-GPU one. The playbook therefore starts from RemoteFX/RDP session counters (frames skipped for network/client/server resources, encode time, RTT, bandwidth, UDP vs TCP transport, user input delay). It then adds the local GPU checks (wrong GPU, VRAM over budget, throttling, driver DPC latency). The lab can reproduce network impairment on an RDP session; the local GPU checks need Adam's physical PCs.
 
 ## 14. Open decisions (Adam)

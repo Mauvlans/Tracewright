@@ -1,0 +1,17 @@
+id: screen-slow
+title: Screen is blurry or slow
+summary: Pixelated or blurry picture, slow clicks, or windows slow to draw, in Windows 365, Azure Virtual Desktop or Remote Desktop, or on this PC.
+durations:
+  quick: 60s
+  standard: 120s
+# Keep using the session normally during the check (scroll, open windows): the remote numbers only count seconds when
+# the screen changes. Run it inside the Cloud PC / remote session, where Windows keeps these counters.
+packets: false
+counters:
+  - path: '\Processor Information(_Total)\% Processor Time'
+    perInstance: none
+  - path: '\Processor Information(*)\% DPC Time'
+    perInstance: cpu
+  - path: '\Processor Information(*)\% Interrupt Time'
+    perInstance: cpu
+rules: [RDP-001, RDP-002, RDP-003, RDP-004, RDP-005, CPU-001, AI-001]

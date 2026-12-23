@@ -171,15 +171,20 @@ public partial class MainWindow : Window
         TileNonUnicast.Text = TileCpu.Text = TileRetrans.Text = "–";
         Spark.Points = new PointCollection();
         // Tiles follow the symptom: network counters for network-slow, whole-PC CPU for cpu-idle.
-        idleRun = p.Id == "cpu-idle";
+        // screen-slow shows CPU too (a busy remote PC lags), but asks for the opposite of cpu-idle: keep using the session.
+        var screenRun = p.Id == "screen-slow";
+        idleRun = p.Id == "cpu-idle" || screenRun;
         TileNonUnicast.Foreground = TileCpu.Foreground;
         Tile1Label.Text = idleRun ? "Whole PC: CPU busy" : "Broadcast/multicast packets per second";
-        Tile1Hint.Text = idleRun ? "An idle PC usually sits under 5%. Includes Tracewright's own work, which the result leaves out."
+        Tile1Hint.Text = screenRun ? "Near 100% makes the picture and clicks lag."
+                       : idleRun ? "An idle PC usually sits under 5%. Includes Tracewright's own work, which the result leaves out."
                                  : "A typical PC sees under 100. Above 1,000 slows Windows down.";
-        Tile3Label.Text = idleRun ? "Please leave the PC alone until the check finishes" : "TCP retransmits per second";
+        Tile3Label.Text = screenRun ? "Keep working in the session while the check runs"
+                        : idleRun ? "Please leave the PC alone until the check finishes" : "TCP retransmits per second";
         TileRetrans.FontSize = idleRun ? 13 : 28;
         TileRetrans.FontWeight = idleRun ? FontWeights.Normal : FontWeights.SemiBold;
-        TileRetrans.Text = idleRun ? "Keyboard and mouse use is noted, because it means the PC wasn't idle." : "–";
+        TileRetrans.Text = screenRun ? "Scroll, switch windows or play a video: only the seconds when the screen changes are judged."
+                         : idleRun ? "Keyboard and mouse use is noted, because it means the PC wasn't idle." : "–";
         RunTitle.Text = $"Investigating: {p.Title}";
         RunSubtitle.Text = $"Started {DateTime.Now:t} · {Environment.MachineName} · nothing on this PC is changed";
         StartButton.IsEnabled = RunAgainButton.IsEnabled = false;
@@ -197,7 +202,7 @@ public partial class MainWindow : Window
         catch { }
         var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
             new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
-            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir), narrate, new WindowsProcessCpuCollector());
+            new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir), narrate, new WindowsProcessCpuCollector(), new WindowsRemoteDisplayCollector());
         try
         {
             var token = cts.Token;
@@ -328,6 +333,31 @@ public partial class MainWindow : Window
             var busy = ps.Top.Where(p => p.Cores >= 0.005).Take(5).Select(p =>
                 $"{Idle001BusyProcess.Label(p)}: {p.Cores:0.###} of a core ({p.CpuPercent:0.##}% of the PC)").ToArray();
             ProcRunList.ItemsSource = busy.Length > 0 ? busy : ["Nothing used even half a percent of one core."];
+        }
+        else if (r.Remote is { Unavailable: null } rem)
+        {
+            // Remote session numbers, healthy or not: they are what the verdict was judged on.
+            ProcRunCard.Visibility = Visibility.Visible;
+            var s = rem.Primary;
+            ProcRunTitle.Text = s is null ? "Remote session during this run: none found on this PC" : $"Remote session during this run ({s.Instance})";
+            ProcRunList.ItemsSource = s is null
+                ? new[] { "Open Tracewright inside your Cloud PC or remote desktop session and run the check there." }
+                : s.ActiveSeconds == 0
+                ? new[]
+                {
+                    "Picture quality and dropped frames: not judged, because the screen hardly changed during the check.",
+                    $"Connection: {(s.Udp ? "UDP" : "TCP only")}" + (s.RttMs > 0 ? $" · round trip {s.RttMs:0} ms" : ""),
+                }
+                : new[]
+                {
+                    $"Picture quality while the screen changed: {s.FrameQuality:0}% (100% = as sharp as the original)",
+                    $"Frames: {s.InputFps:0.#} drawn per second, {s.OutputFps:0.#} sent to your device",
+                    $"Frames dropped per second: {s.SkippedNetwork:0.#} connection · {s.SkippedServer:0.#} remote PC too busy · {s.SkippedClient:0.#} your device too slow",
+                    $"Connection: {(s.Udp ? "UDP" : "TCP only")}" + (s.RttMs > 0 ? $" · round trip {s.RttMs:0} ms" : "") +
+                        (s.BandwidthKbps > 0 ? $" · about {s.BandwidthKbps / 1000:0.#} Mbit/s" : ""),
+                    s.InputDelayP95Ms is { } d ? $"Click/typing delay (95th percentile): {d:0} ms" : "Click/typing delay: not measured",
+                    $"Screen changed during {s.ActiveSeconds} of {rem.WindowSeconds:0} seconds",
+                };
         }
         else ProcRunCard.Visibility = Visibility.Collapsed;
         if (r.Trace is { } tr && (tr.DpcIsr is not null || tr.Packets is not null))

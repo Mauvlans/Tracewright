@@ -60,7 +60,7 @@ diagnose.SetHandler(async ctx =>
     var logAnsi = !asJson && ansi; // --json: plain progress on stderr (VT was only negotiated for stdout)
     var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
         new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
-        new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir), Narration(), new WindowsProcessCpuCollector());
+        new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir), Narration(), new WindowsProcessCpuCollector(), new WindowsRemoteDisplayCollector());
     if (await WindowsTraceCollector.CleanupOrphansAsync(ctx.GetCancellationToken()))
         log.WriteLine("Stopped a trace left running by an earlier Tracewright run that was killed.");
     var sep = logAnsi ? "  ·  " : "  |  ";
@@ -283,7 +283,7 @@ verify.SetHandler(async ctx =>
         var orchestrator = new DiagnoseOrchestrator(new WindowsInventoryCollector(), new PdhCounterSampler(),
             new WindowsUptimeProvider(), RuleCatalog.CreateEngine(), new RunStore(RunStore.DefaultRoot, SecureDirectory.Ensure), contentDir,
             new WindowsAiCollector(Path.Combine(contentDir, "ai-catalog.yaml")), new WindowsTraceCollector(contentDir),
-            processes: new WindowsProcessCpuCollector());
+            processes: new WindowsProcessCpuCollector(), remote: new WindowsRemoteDisplayCollector());
         Console.WriteLine($"Re-measuring {rf.Symptom} at {rf.Depth} depth...");
         var progress = new SyncProgress<RunEvent>(e => { if (TextRenderer.RenderEvent(e, false) is { } l && e.Kind != RunEventKind.StepStart) Console.WriteLine(l); });
         var after = await orchestrator.RunAsync(new DiagnoseRequest(rf.Symptom, rf.Depth, false), progress, ctx.GetCancellationToken());

@@ -61,6 +61,18 @@ public static class FixCatalog
                 case "IDLE-002" when f.Subject is { } kdrv:
                     list.Add(Vendor(f, kdrv));
                     break;
+                case "RDP-001" or "RDP-002" or "RDP-004" or "RDP-005":
+                    var x = Presentation.RuleExplanations.For(f.RuleId);
+                    list.Add(new($"remote:{f.RuleId}", f.RuleId, x.Headline, string.Join(" ", x.WhatToDo), FixRisk.Low, null, new Dictionary<string, string>()));
+                    break;
+                case "RDP-003":
+                    list.Add(f.Subject is { } busyProc
+                        ? new($"idle-process:{busyProc}", f.RuleId, $"Close or check {busyProc} inside the remote PC",
+                            $"{busyProc} used the most CPU while the session was slow. Close it if you don't need it; if it is always busy, ask IT.",
+                            FixRisk.Low, null, new Dictionary<string, string> { ["process"] = busyProc })
+                        : new("remote:RDP-003", f.RuleId, "Free up or enlarge the remote PC", string.Join(" ", Presentation.RuleExplanations.For("RDP-003").WhatToDo),
+                            FixRisk.Low, null, new Dictionary<string, string>()));
+                    break;
                 case "AI-001":
                     list.Add(new("close-ai-apps", f.RuleId, "Close or pause the AI apps listed",
                         "They are competing with your work for CPU, memory or GPU.", FixRisk.Low, null, new Dictionary<string, string>()));

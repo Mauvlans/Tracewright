@@ -10,7 +10,7 @@ You describe what's wrong ("the network is slow"). Tracewright collects evidence
 
 Deterministic rules turn that evidence into a root cause, with the numbers behind it. Fixes are proposed, never applied without your confirmation, and can be undone. An optional local model can add a short plain-language explanation. It never decides anything.
 
-> **Status: preview (v0.10).** A desktop app (`Tracewright.exe`) and a CLI (`tw`) diagnose `network-slow` and `cpu-idle` (high CPU while idle). Not ready for production use.
+> **Status: preview (v0.11).** A desktop app (`Tracewright.exe`) and a CLI (`tw`) diagnose `network-slow`, `cpu-idle` (high CPU while idle) and `screen-slow` (blurry or slow Windows 365 / AVD / Remote Desktop sessions). Not ready for production use.
 
 ![Findings screen](docs/screenshots/findings-explanation.png)
 *Desktop app: Findings after a 5,000 pkt/s multicast flood in the lab, with the optional local-model explanation.*
@@ -31,6 +31,7 @@ tw diagnose --symptom network-slow                 # standard: 2 min PerfMon + k
 tw diagnose --symptom network-slow --depth quick   # 1 min, counters only
 tw diagnose --symptom network-slow --json          # one JSON document on stdout, for scripts
 tw diagnose --symptom cpu-idle                     # who keeps the CPU busy while the PC should be idle
+tw diagnose --symptom screen-slow                  # inside a Cloud PC / remote session: connection, remote PC or your device?
 tw fix list --run <id>                             # what can be fixed, in plain words
 tw fix apply <fix> --run <id> --yes                # backs up, applies, reads back; tw fix revert undoes it
 tw verify --run <id>                               # re-measures after 15 min uptime: Fixed / Not fixed

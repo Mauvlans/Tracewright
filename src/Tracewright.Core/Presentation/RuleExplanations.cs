@@ -89,6 +89,52 @@ public static class RuleExplanations
                 "Update or remove the product that installed that driver; keep chipset and storage drivers current.",
                 "If it started after installing something (backup, antivirus, VPN, device software), uninstall that and compare.",
             ]),
+        ["RDP-001"] = new(
+            "The connection can't keep up with your remote session",
+            "Windows 365, Azure Virtual Desktop and Remote Desktop send your screen as video. When the connection can't carry " +
+            "enough of it, the remote PC lowers the picture quality (blurry, blocky text) and skips frames (jerky scrolling, slow " +
+            "screen updates). Usually that is the network; a device you connect from that is too slow to keep up looks the same " +
+            "from inside the session.",
+            [
+                "Use a wired connection or move closer to the Wi-Fi access point; pause big downloads, uploads and video calls on the same network.",
+                "If you connect through a VPN, ask IT whether the remote desktop traffic can bypass it (split tunnel).",
+                "Run the check again on another network (for example a phone hotspot), then from another device: whichever change fixes it is the culprit.",
+            ]),
+        ["RDP-002"] = new(
+            "Your remote session is using TCP instead of UDP",
+            "Remote desktop works best over UDP (RDP Shortpath). Over TCP only, a little delay or packet loss slows the whole " +
+            "picture down. Usually a firewall, VPN or proxy is blocking UDP.",
+            [
+                "Ask IT to allow UDP for Windows 365 / Azure Virtual Desktop (RDP Shortpath, including TURN on UDP 3478).",
+                "Turn the VPN off or split-tunnel the remote desktop traffic, then run the check again.",
+                "In the Windows App, Connection information shows whether UDP is in use.",
+            ]),
+        ["RDP-003"] = new(
+            "The remote PC is too busy",
+            "The PC you connect to (the Cloud PC or session host) is short of CPU, so it can't encode the screen fast enough " +
+            "or answer your clicks on time. Better network won't help.",
+            [
+                "Close programs inside the remote PC you are not using; the busiest one is named in the evidence.",
+                "If it is always busy, ask IT for a bigger Cloud PC size or fewer users on the session host.",
+                "Run the check again after closing it to confirm.",
+            ]),
+        ["RDP-004"] = new(
+            "The device you connect from can't keep up",
+            "Your own PC, thin client or browser can't draw the frames as fast as the remote PC sends them. Many or very " +
+            "high-resolution monitors make this worse.",
+            [
+                "Update the Windows App / Remote Desktop client and the graphics driver on the device you connect from.",
+                "Try fewer monitors or a lower resolution, or connect from a more powerful device to compare.",
+                "Close heavy apps on the device you connect from.",
+            ]),
+        ["RDP-005"] = new(
+            "The remote PC is far away on the network",
+            "Every click and keystroke travels to the remote PC and back before you see a reaction. Above about 150 ms that " +
+            "feels sluggish.",
+            [
+                "Use a wired connection and avoid VPNs that route traffic far away.",
+                "Ask IT whether your Cloud PC is in the Azure region closest to you.",
+            ]),
     };
 
     /// <summary>Finding-specific wording: when the trace named the sender or the driver, say so in plain words. With the run's

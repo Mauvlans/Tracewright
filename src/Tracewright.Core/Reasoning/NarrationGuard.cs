@@ -23,7 +23,7 @@ public static partial class NarrationGuard
     [GeneratedRegex(@"\b(?:restart|reboot)(?:ed|ing)?\b", RegexOptions.IgnoreCase)]
     private static partial Regex RestartRx();
     // Field names of NarrationFacts and rule ids. (Not "any camelCase": protocol names like mDNS come from the evidence.)
-    [GeneratedRegex(@"\b(?:preGate|uptimeMinutes|gateMinutes|findingIds|topInterruptDrivers|broadcastSenders|aiWorkloads|verdictDetail|percentOfCpu|packetsPerSecond|sharePercent|busiestProcesses|knownAs|percentOfPc)\b|\b(?:NET|CPU|AI)-\d{3}\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:preGate|uptimeMinutes|gateMinutes|findingIds|topInterruptDrivers|broadcastSenders|aiWorkloads|verdictDetail|percentOfCpu|packetsPerSecond|sharePercent|busiestProcesses|knownAs|percentOfPc|remoteSession|pictureQualityPercent|framesDrawnPerSecond|framesSentPerSecond|roundTripMs|secondsWithScreenChanges)\b|\b(?:NET|CPU|AI|IDLE|RDP)-\d{3}\b", RegexOptions.IgnoreCase)]
     private static partial Regex JargonRx();
     [GeneratedRegex(@"(?<!\bno )(?<!\bany )\bproblem (?:was |is )?(?:found|detected)\b|\bslow because\b|\bmain cause\b", RegexOptions.IgnoreCase)]
     private static partial Regex ProblemClaimRx();
